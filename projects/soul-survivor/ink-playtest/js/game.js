@@ -11,6 +11,10 @@
   const HERD_SPEED = [118, 150, 190, 150, 150];
   const HERD_HP_MUL = [1.9, 1.2, 0.6, 1.3, 1.0];
   const PLAYER_SPEED = 235;
+  // 主角的血與受傷（cfg.gd：PLAYER_HP 120、HURT_INVULN 0.5、REGEN_PER_SEC 0.008、base_touch = 3.5 + 0.5 × 分鐘）
+  const PLAYER_HP = 120, PLAYER_R = 13, HURT_INVULN = 0.5, REGEN = 0.008;
+  const DODGE = { DIST: 180, TIME: 0.15, CD: 2 };
+  const WI = { axe: 0, staff: 1, knee: 2, meteor: 3, fubuki: 4, rai: 5, bow: 6, lantern: 7, hana: 8, volcano: 9 };
   const { pol, dist, FALL } = A;
   const rnd = Math.random;
   const angTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
@@ -22,6 +26,7 @@
   const pick = (n) => (rnd() * n) | 0;
   const QS = new URLSearchParams(location.search);
   const AUTO = QS.get('auto') === '1';
+  const GOD = QS.get('god') === '1'; // 測試用：不扣血
 
   // ============================== 設定（只存在這台瀏覽器） ==============================
   const SET = { density: 200, boil: false, ink: 10 };
@@ -221,7 +226,70 @@
     S.web = times(3, (v) => sprite(124, 124, 62, 62, (g) => A.web(g, O, 50, 13300 + v * 10)));
     S.seal = sprite(42, 42, 21, 21, (g) => A.seal1(g, 0, 0, 30, '斬', 2809));
     S.crit = times(3, (v) => sprite(86, 30, 40, 15, (g) => K.stroke(g, [[-30, 6], [-4, 2], [34, -6]], { w: 9, a: 0.85, col: PIGF[0], ti: 0.05, to: 0.6, dry: 0.6, seed: 1500 + v, bristles: 9 })));
-    S.hud = sprite(W, 92, 0, 0, (g) => K.hud(g, { hud: { hp: 230, maxHp: 230, xp: 0.35, time: '', label: '', stock: ['', '', '', '', ''] } }));
+    // 介面：血條那一塊挖掉，改成每畫格依血量貼（底一筆淡墨＋30 段長短不同的朱）
+    S.hud = sprite(W, 92, 0, 0, (g) => {
+      K.hud(g, { hud: { hp: PLAYER_HP, maxHp: PLAYER_HP, xp: 0.35, time: '', label: '', stock: ['', '', '', '', ''] } });
+      g.clearRect(0, 0, 262, 39);
+    });
+    const HP = U.HUD.hp, hy = HP.y + HP.h / 2;
+    S.hpBg = sprite(280, 42, 0, 0, (g) => K.stroke(g, [[HP.x, hy], [HP.x + HP.w, hy - 1]], { w: 22, a: 0.22, ti: 0.02, to: 0.08, dry: 0.5, seed: 1701, bristles: 16, body: 0.5 }));
+    S.hpFill = times(31, (i) => (i ? sprite(280, 42, 0, 0, (g) => K.stroke(g, [[HP.x + 2, hy], [HP.x + Math.max(6, HP.w * (i / 30)), hy - 1]], { w: 17, a: 0.9, col: '198,50,34', ti: 0.03, to: 0.12, dry: 0.5, seed: 1702, bristles: 14, body: 0.6 })) : null));
+    // 受傷：畫面四周一圈朱；主角的血是朱墨點
+    S.hurtVig = sprite(W, H, 0, 0, (g) => {
+      const gr = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, W * 0.62);
+      gr.addColorStop(0, 'rgba(198,50,34,0)');
+      gr.addColorStop(0.7, 'rgba(198,50,34,0.18)');
+      gr.addColorStop(1, 'rgba(170,36,24,0.55)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, W, H);
+    });
+    S.redSplat = times(3, (v) => sprite(64, 64, 32, 32, (g) => {
+      K.wash(g, 0, 0, 4.5, { col: PIGF[0], a: 0.75, seed: 14000 + v, rough: 0.3 });
+      K.splatter(g, 0, 0, 8, 18, 1.9, 0.9, 14010 + v, PIGF[0]);
+    }));
+    S.redBig = times(1, () => sprite(150, 150, 75, 75, (g) => {
+      K.wash(g, 0, 0, 16, { col: PIGF[0], a: 0.8, seed: 14100, rough: 0.35, rim: '150,30,20', rimA: 0.5 });
+      K.splatter(g, 0, 0, 26, 56, 2.6, 0.95, 14101, PIGF[0]);
+      K.splatter(g, 0, 0, 12, 40, 1.6, 0.8, 14102);
+    }));
+    S.hat = sprite(52, 30, 26, 15, (g) => A.hat(g, 0, 0));
+    S.ghost = sprite(40, 40, 20, 28, (g) => A.ghost(g, 0, 0, 0.45, 7200));
+    // 冰緩、凍住、麻痺的記號
+    S.chillU = times(3, (v) => mark('markUnder', 'chill', 6200 + v * 7));
+    S.chillO = times(3, (v) => mark('markOver', 'chill', 6300 + v * 7));
+    S.freezeO = times(3, (v) => mark('markOver', 'freeze', 6400 + v * 7));
+    S.shockU = times(3, (v) => mark('markUnder', 'shock', 7150 + v * 7));
+    S.shockO = times(3, (v) => mark('markOver', 'shock', 7180 + v * 7));
+    // 吹雪：冰刀波（朝右烘，畫的時候轉）、碎冰（半徑 200）
+    S.crescent = times(3, (v) => sprite(48, 82, 32, 41, (g) => TR.crescent(g, O, 0, 'ice', 6500 + v * 10)));
+    S.iceBurst = times(2, (v) => sprite(440, 440, 220, 220, (g) => TR.area(g, O, 200, 'ice', 6100 + v * 13)));
+    // 雷切：電痕（長 260、朝右）、兩道刀光、落雷的圈
+    S.strip = times(2, (v) => sprite(300, 92, 20, 46, (g) => TR.strip(g, O, { x: 260, y: 0 }, 30, 'thunder', 7100 + v * 9)));
+    S.raiStreak = sprite(300, 40, 20, 20, (g) => {
+      for (const [off, kk] of [[-6, 0], [6, 1]]) {
+        K.stroke(g, [[0, off], [260, off]], { w: 6, a: 0.4, ti: 0.6, to: 0.15, dry: 0.6, dryAt: (t) => 1 - t, seed: 7250 + kk, bristles: 5, body: 0.3 });
+        K.stroke(g, [[0, off], [260, off]], { w: 2.6, a: 0.95, col: '255,252,242', ti: 0.6, to: 0.15, dry: 0.3, dryAt: (t) => 1 - t, seed: 7260 + kk, bristles: 2, body: 1 });
+      }
+    });
+    S.tRing = times(2, (v) => sprite(236, 236, 118, 118, (g) => TR.ring(g, O, 90, 'thunder', 7300 + v * 11)));
+    // 歸燕：箭（朝右、箭頭在原點）、燕子兩個翅膀位置、命中爆炸的墨圈
+    S.arrow = sprite(62, 22, 50, 11, (g) => A.arrow(g, O, 0, 3400));
+    S.swallow = times(2, (f) => sprite(60, 60, 30, 30, (g) => A.swallow(g, O, 0, 3300, f ? 0.55 : 1)));
+    S.iring = times(3, (v) => sprite(132, 132, 66, 66, (g) => TR.ring(g, O, 50, null, 3100 + v * 10)));
+    // 鬼燈：光環（半徑 280）、鬼火、鬼火的彈
+    S.lanAura = sprite(600, 600, 300, 300, (g) => TR.area(g, O, 280, 'fire', 8100, { ringOnly: true, motes: 0 }));
+    S.wisp = times(2, (v) => sprite(40, 50, 20, 32, (g) => A.wisp(g, TR, O, 8900 + v * 10)));
+    S.seek = sprite(34, 22, 22, 11, (g) => TR.orb(g, O, { x: 1, y: 0 }, 'ghost', 4.5, 8850));
+    // 花札：雄鹿（朝右／朝左）、鹿的震盪區、蝴蝶、蝶的彈、豬與花見酒的震波
+    S.stag = times(2, (f) => sprite(196, 166, f ? 76 : 120, 98, (g) => A.stag(g, TR, O, f ? Math.PI : 0, 10400)));
+    S.stagZone = times(2, (v) => sprite(240, 240, 120, 120, (g) => TR.ring(g, O, 100, null, 10050 + v * 7)));
+    S.fly = times(2, (f) => sprite(32, 26, 16, 13, (g) => A.butterfly(g, TR, O, 0, f ? 0.45 : 1)));
+    S.flyDot = sprite(12, 12, 6, 6, (g) => { const c = []; for (let j = 0; j < 14; j++) { const t = (j / 14) * TAU; c.push([Math.cos(t) * 3.4, Math.sin(t) * 3.4]); } window.FX.block(g, c, '#f8f3e6', 1.1, 10310); });
+    S.wave150 = sprite(340, 340, 170, 170, (g) => A.inkWave(g, O, 150, 10600));
+    S.wave460 = sprite(964, 964, 482, 482, (g) => A.inkWave(g, O, 460, 10100));
+    // 火山：三圈火的震波（120、200、300）、火球
+    S.vring = [120, 200, 300].map((R, i) => sprite(2 * R + 30, 2 * R + 30, R + 15, R + 15, (g) => TR.area(g, O, R, 'fire', 11400 + i * 17, { ringOnly: true, motes: 0 })));
+    S.fireOrb = sprite(42, 30, 28, 15, (g) => TR.orb(g, O, { x: 1, y: 0 }, 'fire', 8, 11550));
     SPR = S;
     STATS.bake = performance.now() - t0;
   }
@@ -232,31 +300,43 @@
     { id: 'fire_staff', name: '火法杖', tier: 'T3' },
     { id: 'charlotte_nest', name: '膝丸・蜘蛛切', tier: 'T4' },
     { id: 'meteor_skyfall', name: '流星錘・天墜', tier: 'T4' },
+    { id: 'fubuki_blade_wind', name: '吹雪・刃風', tier: 'T4' },
+    { id: 'raikiri_chidori', name: '雷切・千鳥', tier: 'T4' },
+    { id: 'swallow_flock', name: '歸燕・群翔', tier: 'T4' },
+    { id: 'ghost_lantern_parade', name: '鬼燈・百鬼夜行', tier: 'T4' },
+    { id: 'hanafuda_hanami', name: '花札・花見酒', tier: 'T4' },
+    { id: 'fire_volcano_hammer', name: '火山巨人錘', tier: 'T4' },
   ];
+  // 各武器自己的場上物件：換武器、重來時清掉
+  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'trails', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls'];
   let G = null;
   function newGame() {
-    const weapon = G ? G.weapon : clamp(+(QS.get('w') || 0) | 0, 0, 3);
+    const weapon = G ? G.weapon : clamp(+(QS.get('w') || 0) | 0, 0, WEAPONS.length - 1);
     G = {
       t: 0, p: { x: 0, y: 0, face: -0.4, moveFace: -0.4, step: 0, moving: false },
-      enemies: [], herds: [], souls: [], decals: [], grounds: [], webs: [], fx: [], orbs: [], stars: [], spiders: [], nums: [],
+      enemies: [], herds: [], souls: [], decals: [], fx: [], nums: [],
       stock: [0, 0, 0, 0, 0], kills: 0, shake: 0, hitstop: 0, herdT: 9, tideColor: pick(4), tideT: 40, weapon, w: null, nextId: 1,
+      hp: PLAYER_HP, maxHp: PLAYER_HP, invuln: 0, hurtT: 0, blinkT: 0, dodgeCd: 0, dash: null, dead: false, deadT: 0, hat: null, damageTaken: 0,
     };
+    for (const f of FIELD) G[f] = [];
     G.w = newWeaponState();
     inkChunks.clear();
     updateButtons();
   }
-  function newWeaponState() { return { phase: 'idle', t: 0, cd: 0.3, aim: G ? G.p.face : 0, volley: 0, spin: 0 }; }
+  function newWeaponState() { return { phase: 'idle', t: 0, cd: 0.3, aim: G ? G.p.face : 0, volley: 0, spin: 0, dir: 1, count: 0, extra: 0, glow: 0, boarT: 0, round: [], showT: 0, throws: 0 }; }
   function setWeapon(i) {
-    if (!G || i === G.weapon) return;
+    if (!G || i === G.weapon || i < 0 || i >= WEAPONS.length) return;
     G.weapon = i;
     G.w = newWeaponState();
-    G.orbs = []; G.stars = []; G.spiders = []; G.webs = []; G.grounds = [];
+    for (const f of FIELD) G[f] = [];
+    if (G.dash && G.dash.kind === 'rai') G.dash = null;
     updateButtons();
   }
   function mkE(kind, x, y, o) {
     return {
       id: G.nextId++, kind, x, y, r: o.r, hp: o.hp, maxHp: o.hp, speed: o.speed, color: o.color, herd: o.herd || null, elite: kind === 'leader',
-      v: pick(3), ph: rnd(), wob: rnd() * TAU, face: 0, flash: 0, poison: 0, poisonT: 0, poisonTick: 0.5, burnT: 0, burnTick: 0.5, slowT: 0, stunT: 0, dead: false,
+      v: pick(3), ph: rnd(), wob: rnd() * TAU, face: 0, flash: 0, poison: 0, poisonT: 0, poisonTick: 0.5, burnT: 0, burnTick: 0.5, slowT: 0, stunT: 0,
+      chillT: 0, freezeT: 0, shockT: 0, kx: 0, ky: 0, dead: false,
     };
   }
   // 畫面外圍一圈上的隨機點（相對主角）
@@ -298,17 +378,23 @@
     if (e.dead) return false;
     o = o || {};
     e.hp -= amt;
-    if (!o.dot) { e.flash = 0.12; addNum(e, amt, o.crit); }
+    if (!o.dot) { e.flash = 0.12; if (!o.quiet) addNum(e, amt, o.crit); }
     if (e.hp <= 0) { kill(e, o); return true; }
     return false;
   }
+  // 一般的命中：20% 暴擊 ×2；回傳有沒有打死
+  function hit(e, dmg, o) {
+    const crit = rnd() < 0.2;
+    return hurt(e, dmg * (crit ? 2 : 1), Object.assign({ crit }, o));
+  }
   function kill(e, o) {
     e.dead = true;
-    G.kills++;
+    if (!G.dead) G.kills++;
     const n = e.kind === 'leader' ? 8 : 1;
     for (let i = 0; i < n; i++) spawnSoul(e.x, e.y, e.color);
     if (!o.exec) G.fx.push({ kind: 'death', x: e.x, y: e.y, t: 0, life: 1.3, v: pick(6), rot: rnd() * TAU, sc: e.kind === 'leader' ? 1.9 : 1 });
-    if (G.weapon === 2 && e.poison > 0) spawnSpider(e);
+    if (G.weapon === WI.knee && e.poison > 0) spawnSpider(e);
+    if (G.weapon === WI.lantern && e.burnT > 0) spawnWisp(e);
   }
   function addPoison(e, n) { e.poison = Math.min(8, e.poison + n); e.poisonT = 3; }
   function tickStatus(e, dt) {
@@ -325,7 +411,17 @@
     }
     if (e.slowT > 0) e.slowT -= dt;
     if (e.stunT > 0) e.stunT -= dt;
+    if (e.chillT > 0) e.chillT -= dt;
+    if (e.freezeT > 0) e.freezeT -= dt;
+    if (e.shockT > 0) e.shockT -= dt;
     if (e.flash > 0) e.flash -= dt;
+  }
+  function chill(e, t) { if (!e.dead) e.chillT = Math.max(e.chillT, t); }
+  function freeze(e, t) { if (!e.dead) e.freezeT = Math.max(e.freezeT, t); }
+  function shock(e, t) { if (!e.dead) e.shockT = Math.max(e.shockT, t); }
+  function speedMul(e) {
+    if (e.freezeT > 0 || e.shockT > 0 || e.stunT > 0) return 0;
+    return Math.min(e.slowT > 0 ? 0.7 : 1, e.chillT > 0 ? 0.6 : 1);
   }
   function spawnSoul(x, y, color) {
     if (G.souls.length > 260) return;
@@ -721,6 +817,577 @@
     G.stars = G.stars.filter((s) => !s.done);
   }
 
+  // ============================== 第二批的共用 ==============================
+  function segDist(e, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
+    const t = clamp(((e.x - a.x) * dx + (e.y - a.y) * dy) / l2, 0, 1);
+    return Math.hypot(e.x - (a.x + dx * t), e.y - (a.y + dy * t));
+  }
+  function sectorTargets(R, aim, half) {
+    const p = G.p;
+    return G.enemies.filter((e) => !e.dead && Math.hypot(e.x - p.x, e.y - p.y) < R + e.r * 0.6 && Math.abs(angDiff(angTo(p, e), aim)) < half);
+  }
+  // 24 個方向裡扇形內怪最多的（偏向原本的朝向）
+  function bestAim(R, half, fallback) {
+    const p = G.p;
+    let best = -1e9, ba = fallback;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * TAU;
+      let n = -Math.abs(angDiff(a, fallback)) * 0.05;
+      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - p.x, e.y - p.y) < R + e.r * 0.6 && Math.abs(angDiff(angTo(p, e), a)) < half) n++;
+      if (n > best) { best = n; ba = a; }
+    }
+    return ba;
+  }
+  function eliteOrNearest(from, R) {
+    let best = null, bd = R;
+    for (const e of G.enemies) {
+      if (e.dead || !e.elite) continue;
+      const d = Math.hypot(e.x - from.x, e.y - from.y) - e.r;
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best || nearestEnemy(from.x, from.y, R);
+  }
+  function pushHist(o, gap, max) {
+    const last = o.hist[o.hist.length - 1];
+    if (Math.hypot(o.x - last[0], o.y - last[1]) > gap) { o.hist.push([o.x, o.y]); if (o.hist.length > max) o.hist.shift(); }
+  }
+
+  // ============================== 5. 吹雪・刃風（T4）：名刀一揮（扇形 ±0.9、觸及 161），起手往前射三道冰刀波；
+  // 冰緩中的怪再挨一下就凍住；揮砍打死凍住的怪，原地炸半徑 200 的碎冰 ==============================
+  const FUB = { REACH: 161, HALF: 0.9, WIND: 0.1, SWING: 0.14, REC: 0.22, CD: 0.42, DMG: 52, BLADE: 92, W_SPEED: 400, W_LIFE: 0.75, W_DMG: 26, CHILL: 2, BURST_R: 200, BURST_DMG: 42 };
+  function fubukiUpdate(w, dt) {
+    const p = G.p;
+    if (w.phase === 'idle') {
+      w.cd -= dt;
+      if (w.cd <= 0 && nearestEnemy(p.x, p.y, FUB.REACH)) {
+        w.aim = bestAim(FUB.REACH, FUB.HALF, p.face);
+        w.dir = -w.dir;
+        w.phase = 'wind'; w.t = 0; w.hitDone = false;
+      }
+      return;
+    }
+    w.t += dt;
+    if (w.phase === 'wind' && w.t >= FUB.WIND) {
+      w.phase = 'swing'; w.t = 0;
+      for (const d of [-0.26, 0, 0.26]) {
+        const a = w.aim + d, c = pol(p, a, 30);
+        G.crescents.push({ x: c.x, y: c.y, a, t: 0, hits: new Set(), n: 0, v: pick(3) });
+      }
+    } else if (w.phase === 'swing') {
+      if (!w.hitDone && w.t >= FUB.SWING * 0.5) {
+        w.hitDone = true;
+        const bursts = [];
+        for (const e of sectorTargets(FUB.REACH, w.aim, FUB.HALF)) if (iceHit(e, FUB.DMG)) bursts.push({ x: e.x, y: e.y });
+        bursts.slice(0, 3).forEach(shatter);
+      }
+      if (w.t >= FUB.SWING) { w.phase = 'rec'; w.t = 0; }
+    } else if (w.phase === 'rec' && w.t >= FUB.REC) { w.phase = 'idle'; w.cd = FUB.CD; }
+  }
+  // 冰的一下：冰緩中的先凍住（凍住的時間＝剩下的冰緩 ×0.5），再扣血、再冰緩。回傳「打死了一隻凍住的」
+  function iceHit(e, dmg) {
+    if (e.chillT > 0) freeze(e, Math.max(0.3, e.chillT * 0.5));
+    const killed = hit(e, dmg);
+    if (!killed) chill(e, FUB.CHILL);
+    return killed && e.freezeT > 0;
+  }
+  function shatter(c) {
+    G.fx.push({ kind: 'shatter', x: c.x, y: c.y, t: 0, life: 0.7, v: pick(2), rot: rnd() * TAU });
+    let i = 0;
+    for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - c.x, e.y - c.y) < FUB.BURST_R + e.r * 0.5) { if (!hit(e, FUB.BURST_DMG, { quiet: i++ % 3 !== 0 })) chill(e, 1); }
+    G.shake = Math.max(G.shake, 4);
+  }
+  function updateCrescents(dt) {
+    for (const c of G.crescents) {
+      c.t += dt;
+      const u = { x: Math.cos(c.a), y: Math.sin(c.a) };
+      c.x += u.x * FUB.W_SPEED * dt; c.y += u.y * FUB.W_SPEED * dt;
+      for (const e of G.enemies) {
+        if (e.dead || c.hits.has(e.id)) continue;
+        const dx = e.x - c.x, dy = e.y - c.y;
+        if (Math.abs(dx * u.x + dy * u.y) > 8 + e.r || Math.abs(-dx * u.y + dy * u.x) > 32 + e.r * 0.5) continue;
+        c.hits.add(e.id);
+        iceHit(e, FUB.W_DMG);
+        if (++c.n >= 2) { c.done = true; break; }
+      }
+      if (c.t >= FUB.W_LIFE) c.done = true;
+    }
+    G.crescents = G.crescents.filter((c) => !c.done);
+  }
+  function fubukiBlade(p, w) {
+    const right = Math.cos(p.face) >= 0, rest = right ? 0.95 : Math.PI - 0.95;
+    const a0 = w.aim - w.dir * FUB.HALF, a1 = w.aim + w.dir * FUB.HALF, back = a0 - w.dir * 0.35;
+    if (w.phase === 'wind') return lerpAng(rest, back, ease(w.t / FUB.WIND));
+    if (w.phase === 'swing') return back + (a1 - back) * ease(w.t / FUB.SWING);
+    if (w.phase === 'rec') return w.t < 0.08 ? a1 : lerpAng(a1, rest, ease((w.t - 0.08) / (FUB.REC - 0.08)));
+    return rest;
+  }
+
+  // ============================== 6. 雷切・千鳥（T4）：雙持短刀；每第三次出手往怪最多的方向衝刺斬 260，
+  // 沿路的怪麻痺、留一條電痕（2 秒），衝到底落雷（半徑 90） ==============================
+  const RAI = { REACH: 72, HALF: 0.85, SWING: 0.12, CD: 0.36, DMG: 40, EVERY: 3, DIST: 260, TIME: 0.18, WIDTH: 40, INV: 0.3, SHOCK: 0.6, DASH_DMG: 100, TRAIL_LIFE: 2, TRAIL_W: 30, TRAIL_TICK: 0.25, TRAIL_DMG: 15, BOLT_R: 90, BOLT_DMG: 75 };
+  function raiUpdate(w, dt) {
+    const p = G.p;
+    if (w.phase === 'idle') {
+      w.cd -= dt;
+      if (w.cd > 0 || G.dash || !nearestEnemy(p.x, p.y, RAI.REACH + 6)) return;
+      w.count++;
+      if (w.count >= RAI.EVERY) { w.count = 0; raiDash(w); return; }
+      w.aim = bestAim(RAI.REACH, RAI.HALF, p.face);
+      w.phase = 'swing'; w.t = 0; w.hitDone = false;
+      return;
+    }
+    w.t += dt;
+    if (w.phase === 'swing') {
+      if (!w.hitDone && w.t >= RAI.SWING * 0.5) { w.hitDone = true; for (const e of sectorTargets(RAI.REACH, w.aim, RAI.HALF)) hit(e, RAI.DMG); }
+      if (w.t >= RAI.SWING + 0.08) { w.phase = 'idle'; w.cd = RAI.CD; }
+    } else if (w.phase === 'dash' && !G.dash) { w.phase = 'idle'; w.cd = RAI.CD; }
+  }
+  function raiDash(w) {
+    const p = G.p;
+    let best = -1e9, ba = p.face;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * TAU, b = pol(p, a, RAI.DIST);
+      let n = -Math.abs(angDiff(a, p.face)) * 0.05;
+      for (const e of G.enemies) if (!e.dead && segDist(e, p, b) < RAI.WIDTH + e.r) n++;
+      if (n > best) { best = n; ba = a; }
+    }
+    const from = { x: p.x, y: p.y }, to = pol(p, ba, RAI.DIST);
+    w.aim = ba; w.phase = 'dash'; w.t = 0;
+    G.dash = { from, to, t: 0, T: RAI.TIME, kind: 'rai', ang: ba, gt: 0 };
+    G.invuln = Math.max(G.invuln, RAI.TIME + RAI.INV);
+    for (const e of G.enemies) if (!e.dead && segDist(e, from, to) < RAI.WIDTH + e.r) { if (!hit(e, RAI.DASH_DMG)) shock(e, RAI.SHOCK); }
+    G.trails.push({ a: from, b: to, ang: ba, t: 0, tick: RAI.TRAIL_TICK, v: pick(2) });
+    if (G.trails.length > 8) G.trails.shift();
+    G.fx.push({ kind: 'streak', x: from.x, y: from.y, rot: ba, t: 0, life: 0.45 });
+    G.shake = Math.max(G.shake, 3);
+  }
+  function chidoriBolt(c) {
+    const r = U.rng(pick(100000));
+    const pts = [];
+    for (let i = 0; i <= 9; i++) { const t = i / 9; pts.push([c.x + 46 * (1 - t) + (i === 0 || i === 9 ? 0 : (r() - 0.5) * 40), c.y - 430 * (1 - t)]); }
+    G.fx.push({ kind: 'bolt', x: c.x, y: c.y, pts, t: 0, life: 0.3, seed: pick(999) });
+    G.fx.push({ kind: 'tring', x: c.x, y: c.y, t: 0, life: 0.5, v: pick(2), rot: rnd() * TAU });
+    for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - c.x, e.y - c.y) < RAI.BOLT_R + e.r * 0.5) { if (!hit(e, RAI.BOLT_DMG)) shock(e, RAI.SHOCK); }
+    G.shake = Math.max(G.shake, 6);
+    G.hitstop = Math.max(G.hitstop, 0.04);
+  }
+  function updateTrails(dt) {
+    for (const tr of G.trails) {
+      tr.t += dt;
+      tr.tick -= dt;
+      if (tr.tick > 0) continue;
+      tr.tick += RAI.TRAIL_TICK;
+      for (const e of G.enemies) if (!e.dead && segDist(e, tr.a, tr.b) < RAI.TRAIL_W + e.r * 0.5) hurt(e, RAI.TRAIL_DMG, { quiet: true });
+    }
+    G.trails = G.trails.filter((tr) => tr.t < RAI.TRAIL_LIFE);
+  }
+
+  // ============================== 7. 歸燕・群翔（T4）：金屬長弓；箭穿透兩隻、每一下炸一圈（半徑 50）；
+  // 飛到盡頭折返成燕子（回程 ×1.5），接住一支下一次多射一支（最多三支、左右各偏 12°） ==============================
+  const BOW = { RANGE: 430, DRAW: 0.42, REL: 0.14, CD: 0.5, SPEED: 900, LIFE: 0.5, DMG: 64, PIERCE: 2, SPLASH: 50, SPREAD: 0.21, CATCH: 24, BACK_MUL: 1.5, EXTRA: 2, R: 7 };
+  function bowUpdate(w, dt) {
+    const p = G.p;
+    if (w.phase === 'idle') {
+      w.cd -= dt;
+      const tg = w.cd <= 0 && nearestEnemy(p.x, p.y, BOW.RANGE);
+      if (tg) { w.phase = 'draw'; w.t = 0; w.tg = tg; w.aim = angTo(p, tg); }
+      return;
+    }
+    w.t += dt;
+    if (w.phase === 'draw') {
+      if (w.tg && !w.tg.dead) w.aim = lerpAng(w.aim, angTo(p, w.tg), Math.min(1, dt * 12));
+      if (w.t >= BOW.DRAW) {
+        const n = 1 + w.extra;
+        w.extra = 0;
+        for (let i = 0; i < n; i++) {
+          const a = w.aim + BOW.SPREAD * (i - (n - 1) / 2), s = pol(p, a, 30);
+          G.arrows.push({ x: s.x, y: s.y, a, flown: 0, life: BOW.LIFE, pierce: BOW.PIERCE, hit: new Set(), inside: new Set(), back: false, dmg: BOW.DMG, hist: [[s.x, s.y]], seed: pick(999) });
+        }
+        w.phase = 'rel'; w.t = 0;
+      }
+    } else if (w.phase === 'rel' && w.t >= BOW.REL) { w.phase = 'idle'; w.cd = BOW.CD; }
+  }
+  function updateArrows(dt) {
+    const p = G.p;
+    for (const o of G.arrows) {
+      if (o.back) {
+        const dx = p.x - o.x, dy = p.y - o.y, l = Math.hypot(dx, dy);
+        if (l <= BOW.CATCH + BOW.SPEED * dt && !G.dead) {
+          o.done = true;
+          if (G.weapon === WI.bow) G.w.extra = Math.min(BOW.EXTRA, G.w.extra + 1);
+          G.fx.push({ kind: 'catch', t: 0, life: 0.3 });
+          continue;
+        }
+        o.a = Math.atan2(dy, dx);
+      } else o.flown += dt;
+      o.x += Math.cos(o.a) * BOW.SPEED * dt;
+      o.y += Math.sin(o.a) * BOW.SPEED * dt;
+      o.life -= dt;
+      pushHist(o, 9, 16);
+      let gone = o.life <= 0;
+      const now = new Set();
+      for (const e of G.enemies) {
+        if (e.dead || Math.hypot(e.x - o.x, e.y - o.y) > BOW.R + e.r) continue;
+        now.add(e.id);
+        if (o.inside.has(e.id) || o.hit.has(e.id) || gone) continue;
+        o.hit.add(e.id);
+        const at = { x: e.x, y: e.y };
+        hit(e, o.dmg);
+        // 命中爆炸：圈裡其他的怪吃一半
+        for (const f of G.enemies) if (!f.dead && f !== e && Math.hypot(f.x - at.x, f.y - at.y) < BOW.SPLASH + f.r * 0.5) hurt(f, o.dmg * 0.5, { quiet: true });
+        G.fx.push({ kind: 'iring', x: at.x, y: at.y, t: 0, life: 0.4, v: pick(3), rot: rnd() * TAU, sc: 1 });
+        if (o.pierce > 0) o.pierce--; else gone = true;
+      }
+      o.inside = now;
+      if (gone && !o.back) {
+        o.back = true; o.hit.clear(); o.pierce = BOW.PIERCE; o.life = Math.max(o.flown, 0.05) * 1.5; o.dmg *= BOW.BACK_MUL;
+        o.hist = [[o.x, o.y]];
+      } else if (gone) o.done = true;
+    }
+    G.arrows = G.arrows.filter((o) => !o.done);
+  }
+
+  // ============================== 8. 鬼燈・百鬼夜行（T4）：不揮武器，每秒對身邊半徑 280 脈動一次、點燃；
+  // 燃燒中死掉的怪變成鬼火（最多 7 座、20 秒），每秒往 350 內的怪射一發，首領級優先 ==============================
+  const LAN = { R: 280, CD: 1.0, DMG: 30, IGNITE: 2.5, WISP_MAX: 7, WISP_LIFE: 20, WISP_INT: 1.0, WISP_RANGE: 350, WISP_DMG: 36, SEEK_SPEED: 480, SEEK_TURN: 6, SEEK_LIFE: 1.4, SEEK_MAX: 32 };
+  function lanternUpdate(w, dt) {
+    const p = G.p;
+    w.glow = Math.max(0, w.glow - dt * 2.2);
+    w.cd -= dt;
+    if (w.cd > 0) return;
+    const inside = G.enemies.filter((e) => !e.dead && Math.hypot(e.x - p.x, e.y - p.y) < LAN.R + e.r * 0.5);
+    if (!inside.length) return;
+    w.cd = LAN.CD; w.glow = 1;
+    G.fx.push({ kind: 'pulse', t: 0, life: 0.55 });
+    inside.forEach((e, i) => { e.burnT = Math.max(e.burnT, LAN.IGNITE); hurt(e, LAN.DMG, { quiet: i % 5 !== 0 }); });
+  }
+  function spawnWisp(e) {
+    if (G.wisps.length >= LAN.WISP_MAX) return;
+    G.wisps.push({ x: e.x, y: e.y - 4, t: 0, cd: 0.3 + rnd() * 0.5, v: pick(2), ph: rnd() * TAU });
+  }
+  function updateWisps(dt) {
+    for (const w of G.wisps) {
+      w.t += dt;
+      w.cd -= dt;
+      if (w.cd <= 0 && w.t < LAN.WISP_LIFE - 0.5) {
+        const tg = eliteOrNearest(w, LAN.WISP_RANGE);
+        if (tg && G.seekers.length < LAN.SEEK_MAX) {
+          G.seekers.push({ kind: 'wisp', x: w.x, y: w.y - 4, a: angTo(w, tg), tg, t: 0, hist: [[w.x, w.y - 4]], seed: pick(999) });
+          w.cd = LAN.WISP_INT;
+        }
+      }
+    }
+    G.wisps = G.wisps.filter((w) => w.t < LAN.WISP_LIFE);
+  }
+  // 鬼火與蝴蝶的彈：鎖定一隻追著打，目標死了就找最近的
+  function updateSeekers(dt) {
+    for (const s of G.seekers) {
+      s.t += dt;
+      const fly = s.kind === 'fly';
+      if (!s.tg || s.tg.dead) s.tg = nearestEnemy(s.x, s.y, 350);
+      if (s.tg) s.a += clamp(angDiff(angTo(s, s.tg), s.a), -LAN.SEEK_TURN * dt, LAN.SEEK_TURN * dt);
+      const sp = fly ? 520 : LAN.SEEK_SPEED;
+      s.x += Math.cos(s.a) * sp * dt;
+      s.y += Math.sin(s.a) * sp * dt;
+      pushHist(s, 6, 10);
+      for (const e of G.enemies) {
+        if (e.dead || Math.hypot(e.x - s.x, e.y - s.y) > 6 + e.r) continue;
+        s.done = true;
+        if (fly) {
+          const at = { x: e.x, y: e.y };
+          hit(e, HANA.FLY_DMG);
+          for (const f of G.enemies) if (!f.dead && f !== e && Math.hypot(f.x - at.x, f.y - at.y) < HANA.FLY_SPLASH + f.r * 0.5) hurt(f, HANA.FLY_DMG * 0.5, { quiet: true });
+          G.fx.push({ kind: 'iring', x: at.x, y: at.y, t: 0, life: 0.3, v: pick(3), rot: rnd() * TAU, sc: 0.8 });
+        } else {
+          e.burnT = Math.max(e.burnT, LAN.IGNITE);
+          hit(e, LAN.WISP_DMG);
+        }
+        break;
+      }
+      if (s.t > LAN.SEEK_LIFE) s.done = true;
+    }
+    G.seekers = G.seekers.filter((s) => !s.done);
+  }
+
+  // ============================== 9. 花札・花見酒（T4）：木飛刀丟牌；每第 4 次出手抽一張——
+  // 豬：回 10% 血、5 秒出手 ×1.3 與移動 +20%、身邊 150 震波；鹿：雄鹿之靈連跳三下、最後留震盪區；蝶：兩隻蝴蝶繞著射。
+  // 每三張一輪，湊齊豬鹿蝶就放半徑 460 的花見酒 ==============================
+  const HANA = {
+    CD: 0.55, RANGE: 450, SPEED: 650, LIFE: 0.7, DMG: 40, PIERCE: 1, EVERY: 4,
+    BOAR_HEAL: 0.1, BOAR_T: 5, BOAR_RATE: 1.3, BOAR_MOVE: 0.2, BOAR_R: 150, BOAR_DMG: 80,
+    STAG_MAX: 4, STAG_HOPS: 3, STAG_HOP: 110, STAG_HOP_T: 0.3, STAG_R: 100, STAG_DMG: 32, ZONE_R: 100, ZONE_LIFE: 3, ZONE_TICK: 0.5, ZONE_DMG: 12,
+    FLY_MAX: 6, FLY_LIFE: 8, FLY_INT: 0.8, FLY_RANGE: 300, FLY_DMG: 16, FLY_SPLASH: 40, FLY_ORBIT: 50, FLY_SPIN: 3,
+    HANAMI_R: 460, HANAMI_DMG: 200, HANAMI_ELITE: 400,
+  };
+  const HANA_KINDS = ['boar', 'deer', 'butterfly'];
+  function hanaUpdate(w, dt) {
+    const p = G.p;
+    if (w.boarT > 0) w.boarT -= dt;
+    if (w.throwT > 0) w.throwT -= dt;
+    for (const c of w.round) c.t += dt;
+    if (w.showT > 0) { w.showT -= dt; if (w.showT <= 0) w.round = []; }
+    w.cd -= dt * (w.boarT > 0 ? HANA.BOAR_RATE : 1);
+    if (w.cd > 0) return;
+    const tg = nearestEnemy(p.x, p.y, HANA.RANGE);
+    if (!tg) return;
+    w.cd = HANA.CD;
+    w.aim = angTo(p, tg);
+    const s = pol(p, w.aim, 18);
+    G.cards.push({ x: s.x, y: s.y, a: w.aim, t: 0, n: 0, hits: new Set(), hist: [[s.x, s.y]], seed: pick(999), spin: rnd() * TAU });
+    w.throwT = 0.15;
+    w.throws++;
+    if (w.throws % HANA.EVERY === 0) drawHanafuda(w);
+  }
+  function drawHanafuda(w) {
+    if (w.showT > 0) { w.round = []; w.showT = 0; }
+    const kind = HANA_KINDS[pick(3)];
+    w.round.push({ kind, t: 0 });
+    playCard(kind);
+    if (w.round.length === 3) {
+      if (new Set(w.round.map((c) => c.kind)).size === 3) hanami();
+      w.showT = 1.3;
+    }
+  }
+  function playCard(kind) {
+    const p = G.p, w = G.w;
+    if (kind === 'boar') {
+      G.hp = Math.min(G.maxHp, G.hp + G.maxHp * HANA.BOAR_HEAL);
+      w.boarT = HANA.BOAR_T;
+      G.waves.push({ x: p.x, y: p.y, R: HANA.BOAR_R, T: 0.22, life: 0.5, t: 0, dmg: HANA.BOAR_DMG, hit: new Set(), spr: 'wave150' });
+      G.fx.push({ kind: 'heal', t: 0, life: 0.6 });
+    } else if (kind === 'deer') {
+      if (G.stags.length < HANA.STAG_MAX) G.stags.push({ x: p.x, y: p.y, hops: 0, st: 'wait', t: 0.08, h: 0, dir: p.face });
+    } else {
+      const base = rnd() * TAU;
+      for (let i = 0; i < 2; i++) if (G.flies.length < HANA.FLY_MAX) G.flies.push({ ang: base + i * Math.PI, t: 0, cd: 0.3 + i * 0.4, x: p.x, y: p.y, rot: 0 });
+    }
+  }
+  function hanami() {
+    const p = G.p;
+    const petals = times(46, () => ({ a: rnd() * TAU, d: (rnd() - 0.6) * 46, rot: rnd() * TAU }));
+    G.waves.push({ x: p.x, y: p.y, R: HANA.HANAMI_R, T: 0.45, life: 1.0, t: 0, dmg: HANA.HANAMI_DMG, elite: HANA.HANAMI_ELITE, hit: new Set(), spr: 'wave460', petals, n: 0 });
+    G.shake = Math.max(G.shake, 9);
+    G.hitstop = Math.max(G.hitstop, 0.07);
+  }
+  // 震波：圈往外擴到 R，擴到哪打到哪（每隻一次）
+  function updateWaves(dt) {
+    for (const wv of G.waves) {
+      wv.t += dt;
+      const rr = wv.R * ease(wv.t / wv.T);
+      for (const e of G.enemies) {
+        if (e.dead || wv.hit.has(e.id) || Math.hypot(e.x - wv.x, e.y - wv.y) > rr + e.r * 0.5) continue;
+        wv.hit.add(e.id);
+        const dmg = e.elite && wv.elite ? wv.elite : wv.dmg;
+        hurt(e, dmg, { crit: !!wv.elite && e.elite, quiet: wv.hit.size % 4 !== 1 });
+      }
+    }
+    G.waves = G.waves.filter((wv) => wv.t < wv.life);
+  }
+  function updateCards(dt) {
+    for (const c of G.cards) {
+      c.t += dt;
+      c.x += Math.cos(c.a) * HANA.SPEED * dt;
+      c.y += Math.sin(c.a) * HANA.SPEED * dt;
+      pushHist(c, 8, 10);
+      for (const e of G.enemies) {
+        if (e.dead || c.hits.has(e.id) || Math.hypot(e.x - c.x, e.y - c.y) > 9 + e.r) continue;
+        c.hits.add(e.id);
+        hit(e, HANA.DMG);
+        if (++c.n > HANA.PIERCE) { c.done = true; break; }
+      }
+      if (c.t >= HANA.LIFE) c.done = true;
+    }
+    G.cards = G.cards.filter((c) => !c.done);
+  }
+  function updateStags(dt) {
+    for (const s of G.stags) {
+      if (s.st === 'fade') { s.t += dt; if (s.t >= 0.5) s.done = true; continue; }
+      if (s.st === 'wait') {
+        s.t -= dt;
+        if (s.t <= 0) {
+          const tg = nearestEnemy(s.x, s.y, 420);
+          const a = tg ? angTo(s, tg) : rnd() * TAU;
+          const d = tg ? clamp(dist(s, tg), 50, HANA.STAG_HOP) : HANA.STAG_HOP;
+          s.from = { x: s.x, y: s.y }; s.to = pol(s, a, d); s.dir = a; s.st = 'hop'; s.t = 0;
+        }
+        continue;
+      }
+      s.t += dt;
+      const q = Math.min(1, s.t / HANA.STAG_HOP_T);
+      s.x = s.from.x + (s.to.x - s.from.x) * q;
+      s.y = s.from.y + (s.to.y - s.from.y) * q;
+      s.h = Math.sin(q * Math.PI) * 36;
+      if (q < 1) continue;
+      s.h = 0;
+      addDecal('starHit', s.x, s.y, { a0: 0.5, a1: 0.16, settle: 0.5 });
+      G.fx.push({ kind: 'iring', x: s.x, y: s.y, t: 0, life: 0.35, v: pick(3), rot: rnd() * TAU, sc: 2 });
+      let i = 0;
+      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - s.x, e.y - s.y) < HANA.STAG_R + e.r * 0.5) hit(e, HANA.STAG_DMG, { quiet: i++ % 3 !== 0 });
+      G.shake = Math.max(G.shake, 2);
+      if (++s.hops >= HANA.STAG_HOPS) {
+        G.zones.push({ x: s.x, y: s.y, t: 0, tick: HANA.ZONE_TICK, v: pick(2) });
+        s.st = 'fade'; s.t = 0;
+      } else { s.st = 'wait'; s.t = 0.12; }
+    }
+    G.stags = G.stags.filter((s) => !s.done);
+    for (const z of G.zones) {
+      z.t += dt;
+      z.tick -= dt;
+      if (z.tick > 0) continue;
+      z.tick += HANA.ZONE_TICK;
+      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - z.x, e.y - z.y) < HANA.ZONE_R + e.r * 0.5) hurt(e, HANA.ZONE_DMG, { quiet: true });
+    }
+    G.zones = G.zones.filter((z) => z.t < HANA.ZONE_LIFE);
+  }
+  function updateFlies(dt) {
+    const p = G.p;
+    for (const f of G.flies) {
+      f.t += dt;
+      const a = f.ang + f.t * HANA.FLY_SPIN;
+      f.x = p.x + Math.cos(a) * HANA.FLY_ORBIT;
+      f.y = p.y - 8 + Math.sin(a) * HANA.FLY_ORBIT * 0.8;
+      f.rot = a + Math.PI / 2 + Math.sin(f.t * 9) * 0.2;
+      f.cd -= dt;
+      if (f.cd <= 0) {
+        const tg = nearestEnemy(f.x, f.y, HANA.FLY_RANGE);
+        if (tg && G.seekers.length < LAN.SEEK_MAX) {
+          G.seekers.push({ kind: 'fly', x: f.x, y: f.y, a: angTo(f, tg), tg, t: 0, hist: [[f.x, f.y]], seed: pick(999) });
+          f.cd = HANA.FLY_INT;
+        }
+      }
+    }
+    G.flies = G.flies.filter((f) => f.t < HANA.FLY_LIFE);
+  }
+
+  // ============================== 0. 火山巨人錘（T4）：長柄巨錘砸在前方 160，依序炸開三圈震波
+  // （半徑 120 → 200 → 300，間隔 0.4 秒，×1.5／×1.0／×0.6、點燃）；震波打死的怪各噴 3 顆火球，飛 180 落地炸半徑 60 ==============================
+  const VOL = { OFF: 160, RAISE: 0.36, DROP: 0.08, HOLD: 0.2, REC: 0.3, CD: 0.9, DMG: 60, RADII: [120, 200, 300], MULS: [1.5, 1.0, 0.6], TIMES: [0, 0.4, 0.8], BALL_SPEED: 300, BALL_LIFE: 0.6, BLAST_R: 60, BLAST_DMG: 18, BURN: 2.5, MAX_BALLS: 24, TRIGGER: 320 };
+  function volRest(right) { return right ? -2.25 : -Math.PI + 2.25; }
+  function volUpdate(w, dt) {
+    const p = G.p;
+    if (w.phase === 'idle') {
+      w.cd -= dt;
+      if (w.cd <= 0 && nearestEnemy(p.x, p.y, VOL.TRIGGER)) {
+        let best = -1e9, ba = p.face;
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * TAU;
+          const n = countIn(pol(p, a, VOL.OFF), 200) - Math.abs(angDiff(a, p.face)) * 0.05;
+          if (n > best) { best = n; ba = a; }
+        }
+        w.aim = ba; w.phase = 'raise'; w.t = 0;
+        w.from = volRest(Math.cos(p.face) >= 0);
+      }
+      return;
+    }
+    w.t += dt;
+    if (w.phase === 'raise' && w.t >= VOL.RAISE) { w.phase = 'drop'; w.t = 0; }
+    else if (w.phase === 'drop' && w.t >= VOL.DROP) {
+      const c = pol(p, w.aim, VOL.OFF);
+      addDecal('big', c.x, c.y, { a0: 0.95, a1: 0.3, settle: 0.7 });
+      G.shocks.push({ x: c.x, y: c.y, t: 0, next: 0 });
+      fireShocks(G.shocks[G.shocks.length - 1]);
+      G.shake = Math.max(G.shake, 7);
+      G.hitstop = Math.max(G.hitstop, 0.06);
+      w.phase = 'hold'; w.t = 0;
+    } else if (w.phase === 'hold' && w.t >= VOL.HOLD) { w.phase = 'rec'; w.t = 0; }
+    else if (w.phase === 'rec' && w.t >= VOL.REC) { w.phase = 'idle'; w.cd = VOL.CD; w.from = null; }
+  }
+  function fireShocks(s) {
+    while (s.next < 3 && s.t >= VOL.TIMES[s.next] - 1e-6) {
+      const i = s.next++, R = VOL.RADII[i];
+      G.fx.push({ kind: 'vring', i, x: s.x, y: s.y, t: 0, life: 0.6, rot: rnd() * TAU });
+      let n = 0;
+      for (const e of G.enemies) {
+        if (e.dead || Math.hypot(e.x - s.x, e.y - s.y) > R + e.r * 0.5) continue;
+        e.burnT = Math.max(e.burnT, VOL.BURN);
+        if (hit(e, VOL.DMG * VOL.MULS[i], { quiet: n++ % 3 !== 0 })) {
+          for (let k = 0; k < 3 && G.balls.length < VOL.MAX_BALLS; k++) G.balls.push({ x: e.x, y: e.y, a: rnd() * TAU, t: 0, hist: [[e.x, e.y]], seed: pick(999) });
+        }
+      }
+      if (i) G.shake = Math.max(G.shake, 3);
+    }
+    if (s.next >= 3) s.done = true;
+  }
+  function updateShocks(dt) {
+    for (const s of G.shocks) { s.t += dt; fireShocks(s); }
+    G.shocks = G.shocks.filter((s) => !s.done);
+    for (const b of G.balls) {
+      b.t += dt;
+      b.x += Math.cos(b.a) * VOL.BALL_SPEED * dt;
+      b.y += Math.sin(b.a) * VOL.BALL_SPEED * dt;
+      pushHist(b, 7, 4);
+      if (b.t < VOL.BALL_LIFE) continue;
+      b.done = true;
+      G.fx.push({ kind: 'fring', x: b.x, y: b.y, t: 0, life: 0.4, v: pick(3), rot: rnd() * TAU });
+      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < VOL.BLAST_R + e.r * 0.5) { e.burnT = Math.max(e.burnT, VOL.BURN); hurt(e, VOL.BLAST_DMG, { quiet: true }); }
+    }
+    G.balls = G.balls.filter((b) => !b.done);
+  }
+
+  // ============================== 主角受傷、倒下、衝刺 ==============================
+  function contactDamage() {
+    if (G.invuln > 0 || GOD) return;
+    const p = G.p, minute = 5 + G.t / 60;
+    for (const e of G.enemies) {
+      if (e.dead || e.freezeT > 0 || Math.hypot(e.x - p.x, e.y - p.y) > e.r + PLAYER_R + 1.5) continue;
+      playerHurt((3.5 + 0.5 * minute) * (e.kind === 'leader' ? 1.6 : e.kind === 'herd' ? 1.15 : 1));
+      return;
+    }
+  }
+  function playerHurt(amt) {
+    const p = G.p;
+    G.invuln = HURT_INVULN; G.blinkT = HURT_INVULN; G.hurtT = 0.35;
+    G.hp -= amt;
+    G.damageTaken += amt;
+    G.nums.push({ x: p.x + (rnd() - 0.5) * 10, y: p.y - 34, text: String(Math.round(amt)), crit: false, red: true, t: 0, v: pick(3) });
+    addDecal('redSplat', p.x + (rnd() - 0.5) * 12, p.y + 8 + (rnd() - 0.5) * 8, { a0: 0.95, a1: 0.7, settle: 0.4 });
+    G.shake = Math.max(G.shake, 3.5);
+    // 受傷時推開貼身的小怪（頭目不推）
+    for (const e of G.enemies) {
+      if (e.dead || e.kind === 'leader') continue;
+      const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
+      if (d < 70) { e.kx += (dx / d) * 240; e.ky += (dy / d) * 240; }
+    }
+    if (G.hp <= 0) die();
+  }
+  function die() {
+    const p = G.p;
+    G.hp = 0; G.dead = true; G.deadT = 0; G.dash = null;
+    addDecal('big', p.x, p.y + 6, { a0: 0.95, a1: 0.7, settle: 0.8 });
+    addDecal('redBig', p.x, p.y + 4, { a0: 1, a1: 0.9, settle: 0.5 });
+    for (let i = 0; i < 4; i++) addDecal('redSplat', p.x + (rnd() - 0.5) * 70, p.y + (rnd() - 0.5) * 50, { a0: 1, a1: 0.8, settle: 0.5 });
+    // 最後一口氣：身邊的怪被震開，之後原地不動，倒下的那一幕才看得到
+    for (const e of G.enemies) {
+      if (e.dead) continue;
+      const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
+      if (d < 170) { e.kx += (dx / d) * 700 * (1 - d / 240); e.ky += (dy / d) * 700 * (1 - d / 240); }
+    }
+    G.hat = { x: p.x + 12, y: p.y + 12, rot: 0.3 };
+    G.shake = 10; G.hitstop = 0.15;
+  }
+  function dodge() {
+    if (!G || G.dead || G.dash || G.dodgeCd > 0 || !started || paused) return;
+    const p = G.p, mv = moveVec();
+    const a = Math.hypot(mv.x, mv.y) > 0.1 ? Math.atan2(mv.y, mv.x) : p.moveFace;
+    G.dash = { from: { x: p.x, y: p.y }, to: pol(p, a, DODGE.DIST), t: 0, T: DODGE.TIME, kind: 'dodge', ang: a, gt: 0 };
+    G.invuln = Math.max(G.invuln, DODGE.TIME + 0.05);
+    G.dodgeCd = DODGE.CD;
+  }
+  // 衝刺中：照直線移過去，一路留淡墨的殘影；雷切衝到底落雷
+  function updateDash(dt) {
+    const d = G.dash, p = G.p;
+    d.t += dt;
+    d.gt += dt;
+    const q = Math.min(1, d.t / d.T);
+    p.x = d.from.x + (d.to.x - d.from.x) * q;
+    p.y = d.from.y + (d.to.y - d.from.y) * q;
+    p.moving = true; p.step += dt * 20;
+    if (d.kind === 'dodge') p.moveFace = d.ang;
+    if (d.gt >= 0.03) { d.gt = 0; G.fx.push({ kind: 'ghost', x: p.x, y: p.y, t: 0, life: 0.4 }); }
+    if (q >= 1) { G.dash = null; if (d.kind === 'rai') chidoriBolt(d.to); }
+  }
+
   // ============================== 更新 ==============================
   const keys = new Set();
   let touch = null;
@@ -735,11 +1402,13 @@
     const l = Math.hypot(x, y);
     return l > 1 ? { x: x / l, y: y / l } : l < 0.12 ? { x: 0, y: 0 } : { x, y };
   }
+  // 出手中臉朝出手的方向
   function busy() {
-    const w = G.w;
-    return (G.weapon === 0 && w.phase !== 'idle') || (G.weapon === 2 && w.phase === 'swing');
+    const w = G.w, i = G.weapon;
+    if (i === WI.knee) return w.phase === 'swing';
+    return [WI.axe, WI.fubuki, WI.rai, WI.bow, WI.volcano].includes(i) && w.phase !== 'idle';
   }
-  const WEAPON_UPDATE = [axeUpdate, staffUpdate, kneeUpdate, meteorUpdate];
+  const WEAPON_UPDATE = [axeUpdate, staffUpdate, kneeUpdate, meteorUpdate, fubukiUpdate, raiUpdate, bowUpdate, lanternUpdate, hanaUpdate, volUpdate];
   function updateEnemies(dt) {
     const p = G.p;
     let nBase = 0;
@@ -754,7 +1423,13 @@
     for (const e of G.enemies) {
       tickStatus(e, dt);
       if (e.dead) continue;
-      const mul = (e.slowT > 0 ? 0.7 : 1) * (e.stunT > 0 ? 0 : 1);
+      if (e.kx || e.ky) {
+        e.x += e.kx * dt; e.y += e.ky * dt;
+        const f = Math.max(0, 1 - 9 * dt);
+        e.kx *= f; e.ky *= f;
+        if (Math.abs(e.kx) + Math.abs(e.ky) < 2) { e.kx = 0; e.ky = 0; }
+      }
+      const mul = speedMul(e);
       if (e.herd) {
         e.x += e.herd.u.x * e.herd.speed * dt * mul;
         e.y += e.herd.u.y * e.herd.speed * dt * mul;
@@ -764,7 +1439,7 @@
       }
       const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
       e.face = Math.atan2(dy, dx);
-      if (d > e.r + 15) { const v = e.speed * mul * dt; e.x += (dx / d) * v; e.y += (dy / d) * v; }
+      if (d > e.r + 8 && !G.dead) { const v = e.speed * mul * dt; e.x += (dx / d) * v; e.y += (dy / d) * v; }
       if (d > 1100) { const q = perimeter(); e.x = p.x + q.x; e.y = p.y + q.y; e.poison = 0; e.burnT = 0; }
     }
     G.herds = G.herds.filter((h) => h.travel <= 1900);
@@ -804,18 +1479,41 @@
   }
   function update(dt) {
     G.t += dt;
-    const p = G.p, mv = moveVec();
-    p.x += mv.x * PLAYER_SPEED * dt;
-    p.y += mv.y * PLAYER_SPEED * dt;
-    p.moving = Math.hypot(mv.x, mv.y) > 0.05;
-    if (p.moving) { p.step += dt * 13; p.moveFace = Math.atan2(mv.y, mv.x); } else p.step = 0;
-    WEAPON_UPDATE[G.weapon](G.w, dt);
-    p.face = busy() ? G.w.aim : p.moveFace;
+    const p = G.p;
+    if (!G.dead) {
+      if (G.invuln > 0) G.invuln -= dt;
+      if (G.blinkT > 0) G.blinkT -= dt;
+      if (G.hurtT > 0) G.hurtT -= dt;
+      if (G.dodgeCd > 0) G.dodgeCd -= dt;
+      G.hp = Math.min(G.maxHp, G.hp + G.maxHp * REGEN * dt);
+      if (G.dash) updateDash(dt);
+      else {
+        const mv = moveVec();
+        const sp = PLAYER_SPEED * (G.weapon === WI.hana && G.w.boarT > 0 ? 1 + HANA.BOAR_MOVE : 1);
+        p.x += mv.x * sp * dt;
+        p.y += mv.y * sp * dt;
+        p.moving = Math.hypot(mv.x, mv.y) > 0.05;
+        if (p.moving) { p.step += dt * 13; p.moveFace = Math.atan2(mv.y, mv.x); } else p.step = 0;
+      }
+      WEAPON_UPDATE[G.weapon](G.w, dt);
+      p.face = busy() ? G.w.aim : p.moveFace;
+    } else G.deadT += dt;
     updateEnemies(dt);
+    if (!G.dead) contactDamage();
     updateOrbs(dt);
     updateStars(dt);
     updateSpiders(dt);
     updateGrounds(dt);
+    updateCrescents(dt);
+    updateTrails(dt);
+    updateArrows(dt);
+    updateWisps(dt);
+    updateSeekers(dt);
+    updateCards(dt);
+    updateStags(dt);
+    updateFlies(dt);
+    updateWaves(dt);
+    updateShocks(dt);
     updateSouls(dt);
     for (const f of G.fx) f.t += dt;
     G.fx = G.fx.filter((f) => f.t < f.life);
@@ -898,9 +1596,53 @@
       if (w.phase === 'swing') a = w.aim - KNEE.HALF + 2 * KNEE.HALF * ease(w.t / KNEE.SWING);
       hand = pol(p, a, 14);
       fn = () => A.dagger(ctx, hand, a);
-    } else {
+    } else if (G.weapon === WI.meteor) {
       hand = pol(p, right ? -1.3 : Math.PI + 1.3, 14);
       fn = () => A.meteorHammer(ctx, hand, p, w.spin);
+    } else if (G.weapon === WI.fubuki) {
+      const a = fubukiBlade(p, w);
+      hand = pol(p, a, 14);
+      fn = () => A.katana(ctx, hand, a, FUB.BLADE);
+    } else if (G.weapon === WI.rai) {
+      let a1, a2;
+      if (w.phase === 'swing') {
+        const q = ease(w.t / RAI.SWING);
+        a1 = w.aim - RAI.HALF + 1.4 * RAI.HALF * q;
+        a2 = w.aim + RAI.HALF - 1.4 * RAI.HALF * q;
+      } else { a1 = p.face - 0.7; a2 = p.face + 0.9; }
+      hand = pol(p, a1, 14);
+      const h2 = pol(p, a2, 13);
+      fn = () => {
+        K.stroke(ctx, [[p.x - 2, p.y - 2], [(p.x + h2.x) / 2, (p.y + h2.y) / 2 + 1], [h2.x, h2.y]], { w: 3.2, a: 0.95, ti: 0.1, to: 0.2, dry: 0.2, seed: 7500 + A.seedOff, bristles: 3 });
+        A.twinDagger(ctx, hand, a1 + 0.15, 7510);
+        A.twinDagger(ctx, h2, a2 - 0.15, 7520);
+      };
+    } else if (G.weapon === WI.bow) {
+      const a = w.phase === 'idle' ? p.face : w.aim;
+      hand = pol(p, a, 14);
+      const pull = w.phase === 'draw' ? ease(w.t / BOW.DRAW) : 0;
+      const trem = w.phase === 'rel' ? 1 - w.t / BOW.REL : 0;
+      fn = () => A.longbow(ctx, hand, a, pull, trem);
+      return A.hero(ctx, p, hand, fn, p.step, true);
+    } else if (G.weapon === WI.lantern) {
+      const a = right ? -1.25 : Math.PI + 1.25;
+      hand = pol(p, right ? -1.0 : Math.PI + 1.0, 14);
+      const sway = Math.sin(G.t * 3.1) * 0.22 + (right ? -1 : 1) * w.glow * 0.35;
+      fn = () => A.lanternStaff(ctx, TR, hand, a, sway, w.glow);
+    } else if (G.weapon === WI.hana) {
+      const a = w.throwT > 0 ? w.aim : right ? -0.2 : Math.PI + 0.2;
+      hand = pol(p, a, w.throwT > 0 ? 18 : 14);
+      fn = () => A.card(ctx, hand.x + 3, hand.y - 2, 0.5, null, 0.7);
+    } else {
+      let a;
+      const rest = volRest(right);
+      if (w.phase === 'raise') a = lerpAng(w.from, w.aim - 1.75, ease(w.t / VOL.RAISE));
+      else if (w.phase === 'drop') a = w.aim - 1.75 * (1 - w.t / VOL.DROP);
+      else if (w.phase === 'hold') a = w.aim;
+      else if (w.phase === 'rec') a = lerpAng(w.aim, rest, ease(w.t / VOL.REC));
+      else a = rest;
+      hand = pol(p, a, 14);
+      fn = () => A.bigHammer(ctx, hand, a, true, w.phase === 'hold' || w.phase === 'drop');
     }
     A.hero(ctx, p, hand, fn, p.step, false);
   }
@@ -943,6 +1685,18 @@
       put(SPR.fireG[g.v], g.x, g.y, Math.min(1, g.t / 0.12) * (g.t > g.life - 0.5 ? (g.life - g.t) / 0.5 : 1));
     }
     for (const w of G.webs) put(SPR.web[w.v], w.x, w.y, Math.min(1, w.t / 0.15) * (w.t > w.life - 0.6 ? (w.life - w.t) / 0.6 : 1), w.rot);
+    // 地上：雷切的電痕、鹿的震盪區、碎冰、火山的三圈、鬼燈的光環
+    for (const tr of G.trails) put(SPR.strip[tr.v], tr.a.x, tr.a.y, Math.min(1, tr.t / 0.08) * (tr.t > RAI.TRAIL_LIFE - 0.5 ? (RAI.TRAIL_LIFE - tr.t) / 0.5 : 1), tr.ang);
+    for (const z of G.zones) put(SPR.stagZone[z.v], z.x, z.y, Math.min(1, z.t / 0.15) * (z.t > HANA.ZONE_LIFE - 0.6 ? (HANA.ZONE_LIFE - z.t) / 0.6 : 1));
+    for (const f of G.fx) {
+      const q = f.t / f.life;
+      if (f.kind === 'shatter') put(SPR.iceBurst[f.v], f.x, f.y, q < 0.4 ? 1 : 1 - (q - 0.4) / 0.6, f.rot, 0.55 + 0.45 * ease(f.t / 0.14));
+      else if (f.kind === 'vring') put(SPR.vring[f.i], f.x, f.y, q < 0.3 ? 1 : 1 - (q - 0.3) / 0.7, f.rot, 0.8 + 0.2 * ease(f.t / 0.16));
+    }
+    if (G.weapon === WI.lantern && !G.dead) {
+      put(SPR.lanAura, p.x, p.y, 0.2);
+      for (const f of G.fx) if (f.kind === 'pulse') { const q = f.t / f.life; put(SPR.lanAura, p.x, p.y, 0.95 * (1 - q * q), 0, 0.3 + 0.7 * ease(q / 0.45)); }
+    }
     for (const s of G.stars) put(SPR[s.big ? 'warn120' : 'warn60'][s.big ? s.v % 2 : s.v], s.x, s.y, Math.min(1, s.t / 0.08));
     for (const f of G.fx) {
       if (f.kind !== 'death' || !inView(f.x, f.y, 40)) continue;
@@ -958,6 +1712,8 @@
       const sc = e.r / 11;
       if (e.poison > 0) put(SPR.poisonU[e.v], e.x, e.y, null, 0, sc);
       if (e.burnT > 0) put(SPR.burnU[e.v], e.x, e.y, null, 0, sc);
+      if (e.chillT > 0) put(SPR.chillU[e.v], e.x, e.y, null, 0, sc);
+      if (e.shockT > 0) put(SPR.shockU[e.v], e.x, e.y, null, 0, sc);
     }
     for (const e of vis) {
       const y = e.y + Math.sin(G.t * 7 + e.wob) * 1.2;
@@ -978,6 +1734,9 @@
       const v = SET.boil ? (e.v + Math.floor(boilK + e.ph * 8)) % 3 : e.v;
       if (e.poison > 0) put(SPR.poisonO[v], e.x, y, null, 0, sc);
       if (e.burnT > 0) put(SPR.burnO[v], e.x, y, null, 0, sc);
+      if (e.freezeT > 0) put(SPR.freezeO[v], e.x, y, null, 0, sc);
+      else if (e.chillT > 0) put(SPR.chillO[v], e.x, y, null, 0, sc);
+      if (e.shockT > 0) put(SPR.shockO[v], e.x, y, null, 0, sc);
     }
     // 蜘蛛
     for (const s of G.spiders) {
@@ -1007,6 +1766,17 @@
       if (f.kind === 'ring') put(SPR.fireRing[f.v], f.x, f.y, 1 - q * q, f.rot, 0.8 + 0.2 * ease(f.t / 0.12));
       else if (f.kind === 'bite') K.splatter(ctx, f.x, f.y, 6, f.r * 1.6 * (0.6 + q * 0.6), 1.3, 0.8 * (1 - q), f.seed, GREEN);
       else if (f.kind === 'exec') drawExec(f);
+      else if (f.kind === 'iring') put(SPR.iring[f.v], f.x, f.y, 1 - q * q, f.rot, f.sc * (0.75 + 0.25 * ease(f.t / 0.1)));
+      else if (f.kind === 'fring') put(SPR.fireRing[f.v], f.x, f.y, 1 - q * q, f.rot, 1.2 * (0.8 + 0.2 * ease(f.t / 0.1)));
+      else if (f.kind === 'tring') put(SPR.tRing[f.v], f.x, f.y, 1 - q * q, f.rot, 0.8 + 0.2 * ease(f.t / 0.1));
+      else if (f.kind === 'streak') put(SPR.raiStreak, f.x, f.y, q < 0.3 ? 1 : 1 - (q - 0.3) / 0.7, f.rot);
+      else if (f.kind === 'ghost') put(SPR.ghost, f.x, f.y, 1 - q);
+    }
+    // 鹿的震盪區上面：雄鹿之靈（跳起來時影子留在地上）
+    for (const s of G.stags) {
+      const al = s.st === 'fade' ? 1 - s.t / 0.5 : 1;
+      K.wash(ctx, s.x, s.y + 22, 26, { col: INKC, a: 0.07 * al, sx: 1.4, sy: 0.3, seed: 10399 });
+      put(SPR.stag[Math.cos(s.dir) < 0 ? 1 : 0], s.x, s.y - s.h, al);
     }
     // 投射物
     for (const o of G.orbs) {
@@ -1022,14 +1792,94 @@
         put(SPR.star[s.v], c.x, c.y);
       }
     }
-    if (G.weapon === 2 && G.w.phase === 'swing') {
-      const w = G.w, q = Math.min(1, w.t / KNEE.SWING);
+    // 第二批的投射物：冰刀波、箭與燕、鬼火與蝴蝶的彈、牌、火球
+    for (const c of G.crescents) put(SPR.crescent[c.v], c.x, c.y, c.t > FUB.W_LIFE - 0.15 ? (FUB.W_LIFE - c.t) / 0.15 : 1, c.a);
+    for (const o of G.arrows) {
+      if (!inView(o.x, o.y, 60)) continue;
+      const pts = o.hist.concat([[o.x, o.y]]);
+      if (pts.length >= 4) TR.trail(ctx, pts, null, o.back ? 12 : 9, o.seed + (o.back ? 7 : 0));
+      if (o.back) put(SPR.swallow[Math.floor(G.t * 12 + o.seed) % 2], o.x, o.y, null, o.a);
+      else put(SPR.arrow, o.x, o.y, null, o.a);
+    }
+    for (const s of G.seekers) {
+      const pts = s.hist.concat([[s.x, s.y]]);
+      if (pts.length >= 4) TR.trail(ctx, pts, s.kind === 'fly' ? null : 'ghost', s.kind === 'fly' ? 6 : 7, s.seed);
+      if (s.kind === 'fly') put(SPR.flyDot, s.x, s.y); else put(SPR.seek, s.x, s.y, null, s.a);
+    }
+    for (const c of G.cards) {
+      const pts = c.hist.concat([[c.x, c.y]]);
+      if (pts.length >= 4) TR.trail(ctx, pts, null, 9, c.seed);
+      A.card(ctx, c.x, c.y, c.spin + c.t * 14, null, 0.8);
+    }
+    for (const b of G.balls) {
+      const pts = b.hist.concat([[b.x, b.y]]);
+      if (pts.length >= 3) TR.trail(ctx, pts, 'fire', 14, b.seed);
+      put(SPR.fireOrb, b.x, b.y, null, b.a);
+    }
+    for (const f of G.fx) {
+      if (f.kind !== 'bolt') continue;
+      ctx.globalAlpha = 1 - (f.t / f.life) * (f.t / f.life);
+      TR.bolt(ctx, f.pts, 'thunder', 12, f.seed);
+      ctx.globalAlpha = 1;
+    }
+    // 鬼火、蝴蝶
+    for (const w of G.wisps) {
+      const al = Math.min(1, w.t / 0.25) * (w.t > LAN.WISP_LIFE - 1.5 ? (LAN.WISP_LIFE - w.t) / 1.5 : 1);
+      put(SPR.wisp[w.v], w.x, w.y + Math.sin(G.t * 3 + w.ph) * 2.5, al);
+    }
+    for (const f of G.flies) put(SPR.fly[Math.floor(G.t * 14 + f.ang * 3) % 2], f.x, f.y, f.t > HANA.FLY_LIFE - 0.5 ? (HANA.FLY_LIFE - f.t) / 0.5 : 1, f.rot);
+    // 震波（豬、花見酒）：圈往外擴，花見酒帶一圈花瓣
+    for (const wv of G.waves) {
+      const rr = ease(wv.t / wv.T), al = wv.t < wv.T ? 1 : 1 - (wv.t - wv.T) / (wv.life - wv.T);
+      put(SPR[wv.spr], wv.x, wv.y, al, 0, 0.15 + 0.85 * rr);
+      if (wv.petals) for (const pt of wv.petals) A.petal(ctx, wv.x + Math.cos(pt.a) * (wv.R + pt.d) * rr, wv.y + Math.sin(pt.a) * (wv.R + pt.d) * rr, pt.rot + wv.t * 3, al);
+    }
+    // 揮砍的刀痕
+    const w = G.w;
+    if (!G.dead && G.weapon === WI.knee && w.phase === 'swing') {
+      const q = Math.min(1, w.t / KNEE.SWING);
       ctx.globalAlpha = w.t > KNEE.SWING ? Math.max(0, 1 - (w.t - KNEE.SWING) / 0.1) : 1;
       TR.sweep(ctx, p, w.aim - KNEE.HALF, w.aim - KNEE.HALF + 2 * KNEE.HALF * Math.max(0.15, ease(q)), KNEE.REACH, 26, 12400 + A.seedOff);
       ctx.globalAlpha = 1;
     }
-    drawHero();
-    for (const f of G.fx) if (f.kind === 'pop') put(SPR.glow[f.color], p.x, p.y - 4, 1 - f.t / f.life, 0, 1 + (f.t / f.life) * 1.6);
+    if (!G.dead && G.weapon === WI.fubuki && (w.phase === 'swing' || (w.phase === 'rec' && w.t < 0.16))) {
+      const q = w.phase === 'swing' ? Math.min(1, w.t / FUB.SWING) : 1;
+      const a0 = w.aim - w.dir * FUB.HALF;
+      ctx.globalAlpha = w.phase === 'rec' ? 1 - w.t / 0.16 : 1;
+      TR.sweep(ctx, p, a0, a0 + 2 * w.dir * FUB.HALF * Math.max(0.15, ease(q)), FUB.REACH, 44, 6600 + A.seedOff);
+      ctx.globalAlpha = 1;
+    }
+    if (!G.dead && G.weapon === WI.rai && w.phase === 'swing') {
+      const q = Math.min(1, w.t / RAI.SWING);
+      ctx.globalAlpha = w.t > RAI.SWING ? Math.max(0, 1 - (w.t - RAI.SWING) / 0.08) : 1;
+      const e = Math.max(0.15, ease(q));
+      TR.sweep(ctx, p, w.aim - RAI.HALF, w.aim - RAI.HALF + 1.6 * RAI.HALF * e, RAI.REACH, 22, 7600 + A.seedOff);
+      TR.sweep(ctx, p, w.aim + RAI.HALF, w.aim + RAI.HALF - 1.6 * RAI.HALF * e, RAI.REACH - 8, 18, 7610 + A.seedOff);
+      ctx.globalAlpha = 1;
+    }
+    if (G.dead) put(SPR.hat, G.hat.x, G.hat.y, Math.min(1, G.deadT / 0.2), G.hat.rot);
+    else {
+      // 受傷後的無敵時間：主角一閃一閃
+      const blink = G.blinkT > 0 && Math.floor(G.blinkT * 16) % 2 === 0;
+      if (blink) ctx.globalAlpha = 0.4;
+      drawHero();
+      ctx.globalAlpha = 1;
+    }
+    // 花札：這一輪抽到的牌在頭上翻開
+    if (!G.dead && G.weapon === WI.hana && w.round.length) {
+      const fade = w.showT > 0 ? Math.min(1, w.showT / 0.4) : 1;
+      ctx.globalAlpha = fade;
+      w.round.forEach((c, i) => {
+        const fq = Math.min(1, c.t / 0.25), sx = Math.max(0.08, Math.abs(Math.cos(fq * Math.PI)));
+        A.card(ctx, p.x + (i - 1) * 24, p.y - 52 - (i === 1 ? 6 : 0), (i - 1) * 0.22, fq > 0.5 ? c.kind : null, 1, sx);
+      });
+      ctx.globalAlpha = 1;
+    }
+    for (const f of G.fx) {
+      if (f.kind === 'pop') put(SPR.glow[f.color], p.x, p.y - 4, 1 - f.t / f.life, 0, 1 + (f.t / f.life) * 1.6);
+      else if (f.kind === 'catch') put(SPR.glow[4], p.x, p.y - 4, 1 - f.t / f.life, 0, 0.8 + (f.t / f.life) * 1.2);
+      else if (f.kind === 'heal') put(SPR.glow[3], p.x, p.y - 6, 1 - f.t / f.life, 0, 1.2 + (f.t / f.life) * 3);
+    }
     // 傷害數字
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
@@ -1038,19 +1888,39 @@
       const q = n.t / 0.75, y = n.y - 26 * ease(q), al = q < 0.7 ? 1 : 1 - (q - 0.7) / 0.3;
       if (n.crit) { put(SPR.crit[n.v], n.x, y - 7, al); ctx.font = `400 30px ${K.BRUSH_FONT}`; ctx.lineWidth = 6; }
       else { ctx.font = `400 20px ${K.BRUSH_FONT}`; ctx.lineWidth = 4; }
+      if (n.red) { ctx.font = `400 24px ${K.BRUSH_FONT}`; ctx.lineWidth = 5; }
       ctx.globalAlpha = al;
       ctx.strokeStyle = 'rgba(240,232,212,0.85)';
       ctx.strokeText(n.text, n.x, y);
-      ctx.fillStyle = `rgba(${INKC},0.95)`;
+      ctx.fillStyle = n.red ? 'rgba(190,40,26,0.97)' : `rgba(${INKC},0.95)`;
       ctx.fillText(n.text, n.x, y);
       ctx.globalAlpha = 1;
     }
     ctx.restore();
+    // 受傷一下四周泛朱；血少的時候一直淡淡地跳
+    const low = G.hp < G.maxHp * 0.3 && !G.dead ? 0.35 + 0.2 * Math.sin(G.t * 5) : 0;
+    const hv = Math.max(low, G.hurtT > 0 ? G.hurtT / 0.35 : 0, G.dead ? Math.min(1, G.deadT / 0.6) * 0.8 : 0);
+    if (hv > 0.01) put(SPR.hurtVig, 0, 0, Math.min(1, hv));
     drawHud();
   }
   function drawHud() {
     put(SPR.hud, 0, 0);
     const H0 = U.HUD;
+    // 血條：底一筆淡墨，朱的長短照血量
+    put(SPR.hpBg, 0, 0);
+    const lv = Math.ceil(clamp(G.hp / G.maxHp, 0, 1) * 30);
+    if (lv > 0) put(SPR.hpFill[lv], 0, 0);
+    ctx.save();
+    ctx.font = `400 15px ${K.BRUSH_FONT}`;
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(120,30,20,0.55)';
+    const hpText = `${Math.ceil(G.hp)}／${G.maxHp}`;
+    ctx.strokeText(hpText, H0.hp.x + 10, H0.hp.y + H0.hp.h / 2 + 1);
+    ctx.fillStyle = 'rgba(250,244,230,0.97)';
+    ctx.fillText(hpText, H0.hp.x + 10, H0.hp.y + H0.hp.h / 2 + 1);
+    ctx.restore();
     const sec = Math.floor(G.t);
     ctx.save();
     ctx.textAlign = 'center';
@@ -1077,6 +1947,12 @@
     ctx.font = `400 14px ${K.BRUSH_FONT}`;
     ctx.fillStyle = `rgba(${INKC},0.6)`;
     ctx.fillText(wpn.tier, 18 + nw + 8, 78);
+    // 衝刺好了沒：字是深的＝可以衝；淡的＝冷卻中，底下一條線慢慢長滿
+    const dx = 18 + nw + 8 + ctx.measureText(wpn.tier).width + 16;
+    const ready = G.dodgeCd <= 0;
+    ctx.fillStyle = `rgba(${INKC},${ready ? 0.85 : 0.3})`;
+    ctx.fillText('衝刺', dx, 78);
+    if (!ready) ctx.fillRect(dx, 82, 28 * (1 - G.dodgeCd / DODGE.CD), 2);
     ctx.restore();
     if (touch) {
       const r = stage.getBoundingClientRect();
@@ -1108,6 +1984,7 @@
     else update(dt);
     A.seedOff = SET.boil ? (Math.floor(G.t * 8) % 3) * 7919 : 0;
     render();
+    if (G.dead && G.deadT > 1.4) showDeath();
     const ms = performance.now() - t0;
     acc += dt; accMs += ms; accN++; worst = Math.max(worst, ms);
     STATS.frames++;
@@ -1120,8 +1997,20 @@
 
   // ============================== 輸入與介面 ==============================
   const ov = document.getElementById('ov'), ovMsg = document.getElementById('ov-msg'), goBtn = document.getElementById('go');
+  const ovTitle = document.getElementById('ov-title'), ovSmall = document.getElementById('ov-small');
+  let deathShown = false;
   function start() {
     if (!ready) return;
+    if (G.dead) { restart(); return; }
+    started = true; paused = false;
+    ov.hidden = true;
+    last = 0;
+  }
+  function restart() {
+    newGame();
+    deathShown = false;
+    ovTitle.textContent = '水墨試玩';
+    ovSmall.hidden = false;
     started = true; paused = false;
     ov.hidden = true;
     last = 0;
@@ -1134,23 +2023,42 @@
     goBtn.textContent = '繼續';
     ov.hidden = false;
   }
+  // 倒下：停在倒下的那一幕，蓋一張紙寫撐了多久
+  function showDeath() {
+    if (deathShown) return;
+    deathShown = true;
+    paused = true;
+    keys.clear(); touch = null;
+    const sec = Math.floor(G.t - G.deadT);
+    ovTitle.textContent = '倒下了';
+    ovMsg.textContent = `撐了 ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}，打倒 ${G.kills} 隻（${WEAPONS[G.weapon].name}）`;
+    ovSmall.hidden = true;
+    goBtn.textContent = '再來一局';
+    ov.hidden = false;
+  }
   goBtn.addEventListener('click', (e) => { e.stopPropagation(); start(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   window.addEventListener('blur', () => { keys.clear(); touch = null; });
   window.addEventListener('keydown', (e) => {
     const kk = e.key.toLowerCase();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(kk)) e.preventDefault();
-    if (!started || paused) { if (ready && (kk === ' ' || kk === 'enter')) start(); return; }
+    if (kk >= '0' && kk <= '9') setWeapon(kk === '0' ? 9 : +kk - 1);
+    if (!started || paused) {
+      if (ready && (kk === ' ' || kk === 'enter')) start();
+      else if (ready && kk === 'r' && G.dead) restart();
+      return;
+    }
     if (kk === 'escape' || kk === 'p') { pause(); return; }
-    if (kk >= '1' && kk <= '4') setWeapon(+kk - 1);
     if (kk === 'r') newGame();
+    if ((kk === ' ' || kk === 'shift') && !e.repeat) dodge();
     keys.add(kk);
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-  // 觸控／滑鼠：按住拖動＝類比搖桿（按鈕列上不算）
+  // 觸控／滑鼠：按住拖動＝類比搖桿（按鈕列上不算）；拖動中另一根手指點一下＝衝刺
   document.addEventListener('pointerdown', (e) => {
     if (e.target.closest('#bar') || e.target.closest('#ov')) return;
     if (!started || paused) return;
+    if (touch && e.pointerId !== touch.id) { dodge(); return; }
     touch = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
   });
   document.addEventListener('pointermove', (e) => { if (touch && e.pointerId === touch.id) { touch.x = e.clientX; touch.y = e.clientY; } });
@@ -1172,7 +2080,8 @@
     else if (b.dataset.d != null) SET.density = +b.dataset.d;
     else if (b.dataset.b != null) SET.boil = b.dataset.b === '1';
     else if (b.dataset.i != null) { SET.ink = +b.dataset.i; if (SET.ink) inkChunks.clear(); }
-    else if (b.id === 'restart') newGame();
+    else if (b.id === 'restart') { if (G.dead) restart(); else newGame(); }
+    else if (b.id === 'dash') dodge();
     saveSet();
     updateButtons();
     b.blur();
@@ -1187,7 +2096,7 @@
     try {
       await Promise.race([
         Promise.allSettled([
-          document.fonts.load(`400 20px "Yuji Syuku"`, '0123456789:場上隻處刑斧火法杖膝丸蜘蛛切流星錘天墜T34十八級／'),
+          document.fonts.load(`400 20px "Yuji Syuku"`, '0123456789:場上隻處刑斧火法杖膝丸蜘蛛切流星錘天墜T34十八級／吹雪刃風雷千鳥歸燕群翔鬼燈百夜行花札見酒山巨人衝刺'),
           document.fonts.load('700 20px "Noto Serif TC"', '斬'),
         ]),
         sleep(6000),
@@ -1203,6 +2112,6 @@
     if (AUTO) start();
     requestAnimationFrame(frame);
   }
-  window.__PLAY = { get G() { return G; }, SET, STATS, setWeapon, start, pause, get k() { return k; } };
+  window.__PLAY = { get G() { return G; }, SET, STATS, setWeapon, start, pause, dodge, restart, get k() { return k; }, dbg: { playCard, hanami, hurt: playerHurt, chidoriBolt } };
   boot();
 })();

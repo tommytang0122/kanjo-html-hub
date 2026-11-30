@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>水墨試玩（D 版）</title>
-<meta name="description" content="Soul Survivor 04 水墨風組合版 D 的瀏覽器試玩：處刑斧、火法杖、膝丸・蜘蛛切、流星錘・天墜四把武器，最多 200 隻怪，看筆觸、潑墨、發光的魂在動態下的樣子。丟棄式原型，數值不是遊戲的平衡。">
+<meta name="description" content="Soul Survivor 04 水墨風組合版 D 的瀏覽器試玩：十把神器武器（處刑斧、火法杖、膝丸、流星錘、吹雪、雷切、歸燕、鬼燈、花札、火山巨人錘），最多 200 隻怪，主角會受傷、會倒下。丟棄式原型，數值不是遊戲的平衡。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@700&family=Yuji+Syuku&display=swap">
@@ -55,16 +55,16 @@
 <body>
 <div id="head">
   <b>水墨試玩（D 版）</b>
-  <span>WASD／方向鍵移動 · 1–4 換武器 · R 重來 · Esc 暫停 · 手機：按住畫面拖動（橫放比較好玩）</span>
+  <span>WASD／方向鍵移動 · 空白鍵衝刺 · 1–9、0 換武器 · R 重來 · Esc 暫停 · 手機：按住畫面拖動，另一根手指點一下衝刺（橫放比較好玩）</span>
 </div>
 <div id="main">
 <div id="stage">
   <canvas id="game" width="1152" height="648" aria-label="水墨風的戰鬥畫面"></canvas>
   <div id="ov">
     <div class="card">
-      <h1>水墨試玩</h1>
+      <h1 id="ov-title">水墨試玩</h1>
       <p id="ov-msg">載入中…</p>
-      <p class="small">Soul Survivor 的 04 水墨風「組合版 D」：魂發光、投射物與預告圈描邊、召喚物上色、砸擊用墨滴環。主角無敵，沒有升級與選單；數值只為了看畫面，不是遊戲的平衡。</p>
+      <p class="small" id="ov-small">Soul Survivor 的 04 水墨風「組合版 D」：魂發光、投射物與預告圈描邊、召喚物上色、砸擊用墨滴環。碰到怪會扣血（120 點、會慢慢回），血扣光就倒下；空白鍵衝刺可以穿過怪。沒有升級與選單，數值只為了看畫面，不是遊戲的平衡。</p>
       <button id="go" disabled>請稍候</button>
     </div>
   </div>
@@ -74,8 +74,14 @@
     <span class="lab">武器</span>
     <button data-w="0">1 處刑斧</button>
     <button data-w="1">2 火法杖</button>
-    <button data-w="2">3 膝丸・蜘蛛切</button>
-    <button data-w="3">4 流星錘・天墜</button>
+    <button data-w="2">3 膝丸</button>
+    <button data-w="3">4 流星錘</button>
+    <button data-w="4">5 吹雪</button>
+    <button data-w="5">6 雷切</button>
+    <button data-w="6">7 歸燕</button>
+    <button data-w="7">8 鬼燈</button>
+    <button data-w="8">9 花札</button>
+    <button data-w="9">0 火山</button>
   </div>
   <div class="grp" role="group" aria-label="怪的數量上限">
     <span class="lab">怪</span>
@@ -95,6 +101,7 @@
     <button data-i="0">不消失</button>
   </div>
   <div class="grp">
+    <button id="dash">衝刺</button>
     <button id="restart">重來</button>
     <span id="fps"></span>
   </div>
@@ -105,6 +112,7 @@
 <script src="js/tr.js"></script>
 <script src="js/splash.js"></script>
 <script src="js/art.js"></script>
+<script src="js/art2.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>
