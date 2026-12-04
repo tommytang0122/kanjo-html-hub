@@ -126,8 +126,8 @@ h1 { font-size: 28px; margin: 0; text-wrap: balance; letter-spacing: .04em; }
       <canvas data-mode="gather"></canvas>
       <div class="meta">
         <h2><b>6</b>櫻花聚攏</h2>
-        <p>可以選的期間，角色周圍飄著幾片淡淡的櫻花瓣；站定時花瓣打著旋往角色身上聚，聚滿時一圈櫻色暈開、開選單。</p>
-        <div class="pc"><em>好處</em>：有「蓄力」的感覺，櫻色在紙上很醒目，又跟吸魂的魂球完全不同。<em>缺點</em>：站定前就有花瓣在飄，畫面多一點東西。</div>
+        <p>站定前花瓣全透明、看不到；站定後，周圍的櫻花瓣一邊慢慢浮現、一邊打著旋往角色身上聚，聚滿時一圈櫻色暈開、開選單。</p>
+        <div class="pc"><em>好處</em>：有「蓄力」的感覺，櫻色在紙上很醒目，又跟吸魂的魂球完全不同；站定前畫面乾淨。<em>缺點</em>：花瓣從透明慢慢浮現，站定的頭一點點時間回饋比較弱。</div>
       </div>
     </article>
     <article class="card">
@@ -378,7 +378,9 @@ h1 { font-size: 28px; margin: 0; text-wrap: balance; letter-spacing: .04em; }
       const a = m.a + e * 1.4 + Math.sin(t * 0.8 + m.ph) * 0.05;
       const bob = k > 0 ? 0 : Math.sin(t * 1.6 + m.ph) * 3;
       const px = x + Math.cos(a) * d, py = y - 6 + Math.sin(a) * d * 0.7 + bob;
-      if (kk < 1) petal(g, px, py, m.s * lerp(1, 0.6, e), m.ph + t * (0.6 + m.spin * (0.2 + e)), k > 0 ? 0.9 : 0.45);
+      // 站定前全透明；站定後前 60% 的時間慢慢浮現，之後維持
+      const show = 0.9 * Math.pow(clamp(k / 0.6, 0, 1), 1.6);
+      if (kk < 1) petal(g, px, py, m.s * lerp(1, 0.6, e), m.ph + t * (0.6 + m.spin * (0.2 + e)), show);
     }
   }
   const flurry = (() => { const r = rng(29); return Array.from({ length: 30 }, (_, i) => ({ at: (i / 30) * 0.95, a: r() * Math.PI * 2, v: 55 + r() * 45, s: 1 + r() * 0.8, spin: (r() - 0.5) * 9, ph: r() * 6 })); })();
