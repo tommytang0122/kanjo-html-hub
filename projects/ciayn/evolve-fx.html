@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>進化提示特效</title>
+<meta name="description" content="Soul Survivor 進化提示改用特效的五個水墨方案小動畫：光芒墨暈、顏料暈染、兩者合併、腳下圓相、合併加圓相收筆。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600;700&display=swap">
+<style>
+/* 版面：紙色頁面，上面一排切換「可選的是什麼」，下面五張同步播放的水墨畫面卡片 */
+:root {
+  --paper: #ece2c8;
+  --paper-2: #e3d6b6;
+  --ink: #1b1714;
+  --ink-soft: #5d544a;
+  --line: #c9b994;
+  --murasaki: #6a4a8c;
+  --kin: #b58a1c;
+  --font-body: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  color-scheme: light;
+}
+html, body { background: var(--paper); color: var(--ink); }
+body {
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.7;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 48px;
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 22px; }
+h1 { font-size: 28px; margin: 0; text-wrap: balance; font-weight: 700; letter-spacing: .04em; }
+.lead { margin: 6px 0 0; color: var(--ink-soft); max-width: 70ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.bar .label { color: var(--ink-soft); font-size: 13px; letter-spacing: .08em; margin-right: 4px; }
+.chip {
+  font: inherit; font-size: 14px; color: var(--ink); background: var(--paper-2);
+  border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px 4px 10px;
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+}
+.chip i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.chip[aria-pressed="true"] { border-color: var(--ink); background: #f4ecd6; }
+.chip:focus-visible, .btn:focus-visible, .track:focus-visible { outline: 2px solid var(--murasaki); outline-offset: 2px; }
+.btn { font: inherit; font-size: 14px; color: var(--paper); background: var(--ink); border: 0; border-radius: 4px; padding: 5px 14px; cursor: pointer; }
+.track { position: relative; height: 26px; display: flex; border: 1px solid var(--line); background: var(--paper-2); cursor: pointer; }
+.track span { display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--ink-soft); border-right: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+.track span:last-of-type { border-right: 0; }
+.head { position: absolute; top: -3px; bottom: -3px; width: 3px; background: var(--ink); left: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+.card { background: var(--paper-2); border: 1px solid var(--line); display: grid; min-width: 0; }
+.card.pick { outline: 2px solid var(--murasaki); outline-offset: -2px; }
+.card canvas { display: block; width: 100%; aspect-ratio: 16 / 10; max-width: 100%; background: #e8dcc0; }
+.meta { padding: 12px 14px 14px; display: grid; gap: 6px; min-width: 0; }
+.meta h2 { margin: 0; font-size: 17px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.meta h2 b { color: var(--murasaki); }
+.tag { font-size: 12px; color: var(--paper); background: var(--murasaki); padding: 0 6px; }
+.meta p { margin: 0; color: var(--ink-soft); font-size: 14px; }
+.meta .pc { font-size: 13px; color: var(--ink-soft); }
+.meta .pc em { font-style: normal; color: var(--ink); font-weight: 600; }
+.note { font-size: 13px; color: var(--ink-soft); border-left: 3px solid var(--murasaki); padding-left: 10px; max-width: 76ch; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>進化提示特效：水墨版五方案</h1>
+    <p class="lead">魂存滿、站定選單有東西可以選的時候，不再跳文字，改用特效告訴玩家。五個畫面用同一條時間軸同步播放：走動中觸發提示 → 繼續打怪 → 站定 1 秒 → 開選單。畫面照已確立的美術方向：米色紙底、墨筆描形，五色只用在顏料暈染，提示的瞬間借浮世繪的放射光芒與瑞雲。</p>
+  </header>
+
+  <p class="note">顏色：形變卡用<strong>江戶紫</strong>，神器化與進階用<strong>金泥</strong>。紫和金都不在五色（朱、群青、藤黃、綠青、胡粉）裡，不會被誤認成某個元素；紫在浮世繪裡是高貴的色，金泥是佛畫與屏風的金，正好區分「改變型態」與「神器」兩個層級。</p>
+
+  <div class="bar" role="group" aria-label="可選的內容">
+    <span class="label">可選的是</span>
+    <button class="chip" id="c-morph" data-c="106,74,140" aria-pressed="true"><i style="background:#6a4a8c"></i>形變卡（江戶紫）</button>
+    <button class="chip" id="c-art" data-c="181,138,28" aria-pressed="false"><i style="background:#b58a1c"></i>神器化・進階（金泥）</button>
+    <button class="btn" id="pause">暫停</button>
+  </div>
+
+  <div class="track" id="track" tabindex="0" aria-label="時間軸，點一下跳到那個時間">
+    <span style="flex:1.5">走動</span>
+    <span style="flex:4">觸發 → 繼續打怪</span>
+    <span style="flex:1">站定 1 秒</span>
+    <span style="flex:1.5">開選單</span>
+    <span style="flex:1">重來</span>
+    <div class="head" id="head"></div>
+  </div>
+
+  <div class="grid">
+    <article class="card">
+      <canvas data-mode="A"></canvas>
+      <div class="meta">
+        <h2><b>A</b>一次性：光芒與墨暈</h2>
+        <p>觸發那一刻，腳下顏料暈開一圈，浮世繪式的放射光芒與兩朵瑞雲一閃，約 1 秒散去。</p>
+        <div class="pc"><em>好處</em>：明確，一眼就知道「有東西了」。<em>缺點</em>：打怪正忙時容易錯過。</div>
+      </div>
+    </article>
+    <article class="card">
+      <canvas data-mode="B"></canvas>
+      <div class="meta">
+        <h2><b>B</b>持續：顏料暈染</h2>
+        <p>可以選的期間，角色身後一團淡淡的顏料暈染，像紙上滲開的設色，慢慢呼吸，選完就退。</p>
+        <div class="pc"><em>好處</em>：不會錯過。<em>缺點</em>：開始那一刻沒有驚喜感；暈染太濃會蓋過怪。</div>
+      </div>
+    </article>
+    <article class="card">
+      <canvas data-mode="C"></canvas>
+      <div class="meta">
+        <h2><b>C</b>A＋B 合併</h2>
+        <p>觸發時先一閃光芒與墨暈，之後轉成低調的顏料暈染，亮到選完為止。</p>
+        <div class="pc"><em>好處</em>：有瞬間回饋，也不怕錯過。</div>
+      </div>
+    </article>
+    <article class="card">
+      <canvas data-mode="D"></canvas>
+      <div class="meta">
+        <h2><b>D</b>腳下圓相</h2>
+        <p>可以選的期間，腳下有一個淡墨的圓相（禪畫一筆畫成的圓）。站定時一支濃墨的筆沿著圓相畫下去，站滿 1 秒剛好收筆，開選單。</p>
+        <div class="pc"><em>好處</em>：不用文字就教會「要站定」，而且很有水墨味。<em>缺點</em>：做工最多，怪多時圓相會被蓋住。</div>
+      </div>
+    </article>
+    <article class="card pick">
+      <canvas data-mode="E"></canvas>
+      <div class="meta">
+        <h2><b>C＋D</b>推薦：光芒＋暈染＋圓相收筆 <span class="tag">建議</span></h2>
+        <p>觸發時一閃光芒與墨暈；之後角色身後淡淡暈染；站定時暈染往內收，腳下一筆圓相跟著站定計時畫完，收筆那一下濺出墨點，開選單。</p>
+        <div class="pc"><em>好處</em>：有瞬間回饋、不怕錯過，也把「站定」講清楚。</div>
+      </div>
+    </article>
+  </div>
+</div>
+
+<script>
+(() => {
+  const W = 480, H = 300;
+  const LOOP = 9.0, TRIG = 1.5, STAND = 5.5, OPEN = 6.5, CLOSE = 8.0;
+  const INK = "27,23,20";
+  let col = "106,74,140";
+  let paused = false, t0 = performance.now(), tPause = 0;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const ease = k => 1 - Math.pow(1 - k, 3);
+  function rng(seed) { let s = seed % 2147483647; if (s <= 0) s += 2147483646; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+
+  // ---- 筆刷（移植自 docs/art/style-refs/styles/04-ink.js 的 stroke()，簡化） ----
+  function resample(pts, step) {
+    const out = [];
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / step));
+      for (let k = 0; k < n; k++) out.push([ax + (bx - ax) * (k / n), ay + (by - ay) * (k / n)]);
+    }
+    out.push(pts[pts.length - 1]);
+    return out.map((p, i) => {
+      const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)];
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      return { x: p[0], y: p[1], nx: -dy / l, ny: dx / l };
+    });
+  }
+  function brush(g, pts, o) {
+    if (pts.length < 2) return;
+    const r = rng(o.seed || 1);
+    const P = resample(pts, 1.6), n = P.length;
+    const c = o.col || INK, ti = o.ti ?? 0.15, to = o.to ?? 0.3, dry = o.dry ?? 0.4;
+    const wob = []; let wv = 0;
+    for (let i = 0; i < n; i++) { wv += (r() - 0.5) * 0.12; wv *= 0.92; wob.push(1 + wv); }
+    const width = i => {
+      const t = n > 1 ? i / (n - 1) : 0;
+      const a = ti > 0 ? Math.min(1, t / ti) : 1, b = to > 0 ? Math.min(1, (1 - t) / to) : 1;
+      return o.w * (0.2 + 0.8 * Math.sqrt(a)) * (0.08 + 0.92 * Math.sqrt(b)) * wob[i];
+    };
+    g.save(); g.lineJoin = "round"; g.lineCap = "round";
+    g.fillStyle = `rgba(${c},${o.a * (o.body ?? 0.45)})`;
+    g.beginPath();
+    for (let i = 0; i < n; i++) { const p = P[i], w = width(i) * 0.42; i ? g.lineTo(p.x + p.nx * w, p.y + p.ny * w) : g.moveTo(p.x + p.nx * w, p.y + p.ny * w); }
+    for (let i = n - 1; i >= 0; i--) { const p = P[i], w = width(i) * 0.42; g.lineTo(p.x - p.nx * w, p.y - p.ny * w); }
+    g.closePath(); g.fill();
+    const nb = o.bristles || Math.max(4, Math.min(18, Math.round(o.w * 1.1)));
+    for (let b = 0; b < nb; b++) {
+      const off = (nb === 1 ? 0 : b / (nb - 1) - 0.5) * 1.9 + (r() - 0.5) * 0.08;
+      const load = 0.7 + r() * 0.6;
+      g.strokeStyle = `rgba(${c},${o.a * (0.35 + r() * 0.5)})`;
+      g.lineWidth = Math.max(0.6, (o.w / nb) * 1.5);
+      let on = true, started = false;
+      g.beginPath();
+      for (let i = 0; i < n; i++) {
+        const t = n > 1 ? i / (n - 1) : 0;
+        const d = dry * (Math.pow(t, 1.6) * 1.3 + Math.abs(off) * 0.55) / load;
+        if (on && r() < d * 0.22) on = false; else if (!on && r() < (1 - Math.min(1, d)) * 0.35) on = true;
+        const p = P[i], w = width(i) * 0.5, x = p.x + p.nx * w * off, y = p.y + p.ny * w * off;
+        if (on) { if (!started) { g.moveTo(x, y); started = true; } else g.lineTo(x, y); }
+        else if (started) { g.stroke(); g.beginPath(); started = false; }
+      }
+      if (started) g.stroke();
+    }
+    g.restore();
+  }
+  function arc(cx, cy, rx, ry, a0, a1, n) {
+    const pts = [];
+    for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * (i / n); pts.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]); }
+    return pts;
+  }
+  // 顏料暈：不規則的一團，邊緣顏料比較深
+  function wash(g, x, y, rad, a, seed, c) {
+    const r = rng(seed); const n = 20, pts = []; let v = 0;
+    for (let i = 0; i < n; i++) { v += (r() - 0.5) * 0.2; v *= 0.7; const ang = (i / n) * Math.PI * 2; const rr = rad * (1 + v + (r() - 0.5) * 0.14); pts.push([x + Math.cos(ang) * rr, y + Math.sin(ang) * rr * 0.92]); }
+    const gr = g.createRadialGradient(x, y, rad * 0.1, x, y, rad * 1.1);
+    gr.addColorStop(0, `rgba(${c},${a * 0.45})`); gr.addColorStop(0.85, `rgba(${c},${a * 0.8})`); gr.addColorStop(1, `rgba(${c},${a})`);
+    g.save(); g.globalCompositeOperation = "multiply"; g.fillStyle = gr;
+    g.beginPath(); pts.forEach(([px, py], i) => i ? g.lineTo(px, py) : g.moveTo(px, py)); g.closePath(); g.fill(); g.restore();
+  }
+
+  // ---- 不動的背景：紙、淡墨的草 ----
+  function makeBg(dpr) {
+    const c = document.createElement("canvas"); c.width = W * dpr; c.height = H * dpr;
+    const g = c.getContext("2d"); g.scale(dpr, dpr);
+    g.fillStyle = "#e8dcc0"; g.fillRect(0, 0, W, H);
+    const r = rng(3);
+    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(120,96,60,${r() * 0.05})`; g.fillRect(r() * W, r() * H, 1 + r() * 2, 1); }
+    for (let i = 0; i < 7; i++) wash(g, r() * W, r() * H, 30 + r() * 60, 0.05, 40 + i, "150,130,95");
+    for (let i = 0; i < 46; i++) {
+      const x = r() * W, y = r() * H, s = 0.7 + r() * 0.6;
+      brush(g, [[x, y], [x - 2 * s, y - 7 * s]], { w: 2, a: 0.32, seed: 100 + i, ti: 0.1, to: 0.6 });
+      brush(g, [[x + 3, y], [x + 5 * s, y - 9 * s]], { w: 2, a: 0.28, seed: 300 + i, ti: 0.1, to: 0.6 });
+    }
+    return c;
+  }
+  // 怪：一團濃墨（預先畫好，每格貼上去）
+  function makeFoe(dpr) {
+    const c = document.createElement("canvas"); c.width = 26 * dpr; c.height = 26 * dpr;
+    const g = c.getContext("2d"); g.scale(dpr, dpr);
+    wash(g, 13, 13, 8, 0.7, 9, INK);
+    brush(g, arc(13, 13, 8, 7.5, -2.6, 3.0, 24), { w: 2.4, a: 0.8, seed: 21, dry: 0.5 });
+    g.fillStyle = "#e8dcc0"; g.fillRect(9, 11, 2.2, 2.2); g.fillRect(14.5, 11, 2.2, 2.2);
+    return c;
+  }
+
+  const R = rng(7);
+  const foes = Array.from({ length: 16 }, (_, i) => ({ a: (i / 16) * Math.PI * 2 + R() * 0.3, r: 95 + R() * 70, s: 0.15 + R() * 0.2 }));
+  function playerPos(t) { const tt = Math.min(t, STAND); return [240 + Math.cos(tt * 0.55) * 70, 150 + Math.sin(tt * 1.1) * 32]; }
+
+  function drawPlayer(g, t) {
+    const [x, y] = playerPos(t);
+    const sw = t < STAND ? Math.sin(t * 9) * 4 : 0;
+    const k = Math.floor(t * 12);
+    brush(g, arc(x, y - 18, 5, 5, -1.9, 4.3, 18), { w: 2.6, a: 0.95, seed: 1 + (k % 3), dry: 0.3 });
+    brush(g, [[x, y - 13], [x + 0.5, y + 2]], { w: 3.2, a: 0.95, seed: 4 });
+    brush(g, [[x, y - 9], [x - 7, y - 3 + sw * 0.3]], { w: 2.4, a: 0.9, seed: 5 });
+    brush(g, [[x, y - 9], [x + 7, y - 4]], { w: 2.4, a: 0.9, seed: 6 });
+    brush(g, [[x, y + 2], [x - 5 - sw, y + 13]], { w: 2.6, a: 0.9, seed: 7 });
+    brush(g, [[x, y + 2], [x + 5 + sw, y + 13]], { w: 2.6, a: 0.9, seed: 8 });
+    brush(g, [[x + 7, y - 4], [x + 26, y - 17]], { w: 3.4, a: 0.85, seed: 9, dry: 0.6 });
+  }
+
+  // 浮世繪的放射光芒＋瑞雲＋腳下顏料暈（一次性）
+  function burst(g, t) {
+    const k = (t - TRIG) / 1.0;
+    if (k < 0 || k > 1) return;
+    const [x, y] = playerPos(t);
+    const e = ease(k), fade = 1 - k;
+    // 腳下暈開的顏料
+    wash(g, x, y + 10, 12 + 40 * e, 0.38 * fade, 77, col);
+    // 放射光芒：粗細交錯的楔形
+    g.save(); g.globalCompositeOperation = "multiply";
+    const rays = 18;
+    for (let i = 0; i < rays; i++) {
+      const a = (i / rays) * Math.PI * 2 + 0.1;
+      const wide = i % 2 ? 0.05 : 0.11;
+      const r0 = 18 + 6 * e, r1 = 40 + 90 * e;
+      g.fillStyle = `rgba(${col},${(i % 2 ? 0.18 : 0.3) * fade})`;
+      g.beginPath();
+      g.moveTo(x + Math.cos(a - wide * 0.3) * r0, y - 6 + Math.sin(a - wide * 0.3) * r0);
+      g.lineTo(x + Math.cos(a - wide) * r1, y - 6 + Math.sin(a - wide) * r1);
+      g.lineTo(x + Math.cos(a + wide) * r1, y - 6 + Math.sin(a + wide) * r1);
+      g.lineTo(x + Math.cos(a + wide * 0.3) * r0, y - 6 + Math.sin(a + wide * 0.3) * r0);
+      g.closePath(); g.fill();
+    }
+    g.restore();
+    // 瑞雲：兩朵捲雲，往兩邊飄
+    for (const side of [-1, 1]) {
+      const cx = x + side * (26 + 26 * e), cy = y - 30 - 10 * e;
+      brush(g, arc(cx, cy, 9, 6, Math.PI, Math.PI * 2.6, 22), { w: 2.4, a: 0.75 * fade, seed: 50 + side, col });
+      brush(g, arc(cx + side * 12, cy + 2, 6, 4.5, Math.PI, Math.PI * 2.7, 18), { w: 2, a: 0.65 * fade, seed: 60 + side, col });
+      brush(g, [[cx - 14, cy + 6], [cx + 22, cy + 6]], { w: 2, a: 0.55 * fade, seed: 70 + side, col, ti: 0.05, to: 0.5 });
+    }
+  }
+
+  function aura(g, t, strength, shrink) {
+    if (strength <= 0) return;
+    const [x, y] = playerPos(t);
+    const rad = lerp(30, 14, shrink) * (1 + 0.06 * Math.sin(t * 3.2));
+    wash(g, x, y - 6, rad, 0.22 * strength, 91 + (Math.floor(t * 2) % 2), col);
+  }
+
+  // 圓相：從 -100° 起筆，順時針畫 fill 這麼多
+  function enso(g, t, fill, a, w, seed) {
+    if (fill <= 0) return;
+    const [x, y] = playerPos(t);
+    const a0 = -1.75, span = Math.PI * 2 * 0.93 * fill;
+    brush(g, arc(x, y + 12, 34, 14, a0, a0 + span, Math.max(6, Math.round(60 * fill))), { w, a, seed, dry: 0.55, ti: 0.08, to: fill >= 1 ? 0.35 : 0.02 });
+  }
+  function splash(g, t) {
+    const k = (t - OPEN) / 0.45;
+    if (k < 0 || k > 1) return;
+    const [x, y] = playerPos(t);
+    const r = rng(5), fade = 1 - k;
+    for (let i = 0; i < 9; i++) {
+      const a = -1.75 + (r() - 0.5) * 1.4, d = 34 + 26 * ease(k) * (0.4 + r());
+      wash(g, x + Math.cos(a) * d, y + 12 + Math.sin(a) * d * 0.42, 1.5 + r() * 2.5, 0.8 * fade, 200 + i, INK);
+    }
+  }
+
+  function menu(g, t) {
+    if (t < OPEN || t >= CLOSE) return;
+    const a = Math.min(clamp((t - OPEN) / 0.25, 0, 1), clamp((CLOSE - t) / 0.25, 0, 1));
+    const [x, y] = playerPos(t);
+    g.fillStyle = `rgba(232,220,192,${0.55 * a})`; g.fillRect(0, 0, W, H);
+    g.save(); g.globalAlpha = a;
+    brush(g, arc(x, y - 6, 62, 62, -1.6, 4.6, 80), { w: 2.2, a: 0.55, seed: 31, dry: 0.6 });
+    const pig = [col, "47,114,214", "138,132,122"];
+    for (let i = 0; i < 3; i++) {
+      const ang = -Math.PI / 2 + (i - 1) * 1.1;
+      const ox = x + Math.cos(ang) * 62, oy = y - 6 + Math.sin(ang) * 62;
+      wash(g, ox, oy, 12, 0.55, 40 + i, pig[i]);
+      brush(g, arc(ox, oy, 13, 13, -1.4, 4.7, 30), { w: 2.4, a: 0.9, seed: 44 + i });
+    }
+    g.restore();
+  }
+
+  function caption(g, t) {
+    let s = "";
+    if (t < TRIG) s = "走動中";
+    else if (t < STAND) s = "可以選了（打怪中）";
+    else if (t < OPEN) s = "站定中";
+    else if (t < CLOSE) s = "站定選單";
+    if (!s) return;
+    g.font = "600 13px 'Noto Serif TC', serif";
+    g.fillStyle = "rgba(27,23,20,0.78)"; g.fillText(s, 12, 24);
+  }
+
+  const charge = t => clamp((t - STAND) / (OPEN - STAND), 0, 1);
+  const alive = t => t >= TRIG && t < OPEN;
+
+  function frame(c, t) {
+    const g = c.g, mode = c.mode;
+    g.drawImage(c.bg, 0, 0, W, H);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
+    const after = t >= TRIG + 1;
+    if (alive(t)) {
+      if (mode === "B") aura(g, t, 0.7 + 0.3 * pulse, 0);
+      if (mode === "C") aura(g, t, after ? 0.5 + 0.3 * pulse : 0.9, 0);
+      if (mode === "E") aura(g, t, t >= STAND ? lerp(0.6, 1.2, charge(t)) : (after ? 0.45 + 0.25 * pulse : 0.9), t >= STAND ? ease(charge(t)) : 0);
+      if (mode === "D") enso(g, t, 1, 0.28 + 0.08 * pulse, 4, 12);
+      if (mode === "D" || mode === "E") {
+        if (mode === "E") enso(g, t, 1, 0.16, 3.4, 12);
+        if (t >= STAND) enso(g, t, charge(t), 0.92, 6, 13);
+      }
+    }
+    if ((mode === "D" || mode === "E") && t >= OPEN && t < OPEN + 0.5) enso(g, t, 1, 0.92 * (1 - (t - OPEN) / 0.5), 6, 13);
+    const [px, py] = playerPos(t);
+    for (const f of foes) {
+      const a = f.a + t * f.s;
+      g.drawImage(c.foe, px + Math.cos(a) * f.r - 13, py + Math.sin(a) * f.r * 0.8 - 13, 26, 26);
+    }
+    drawPlayer(g, t);
+    if (mode === "A" || mode === "C" || mode === "E") burst(g, t);
+    if (mode === "D" || mode === "E") splash(g, t);
+    menu(g, t);
+    caption(g, t);
+  }
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const bg = makeBg(dpr), foe = makeFoe(dpr);
+  const cards = [...document.querySelectorAll("canvas[data-mode]")].map(cv => {
+    cv.width = W * dpr; cv.height = H * dpr;
+    const g = cv.getContext("2d"); g.scale(dpr, dpr);
+    return { g, mode: cv.dataset.mode, bg, foe };
+  });
+
+  const head = document.getElementById("head"), track = document.getElementById("track"), pb = document.getElementById("pause");
+  const now = () => paused ? tPause : ((performance.now() - t0) / 1000) % LOOP;
+  function render() {
+    const t = now();
+    for (const c of cards) frame(c, t);
+    head.style.left = `${(t / LOOP) * 100}%`;
+    requestAnimationFrame(render);
+  }
+  if (reduce) { paused = true; tPause = 2.0; pb.textContent = "播放"; }
+  requestAnimationFrame(render);
+
+  document.querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", "false"));
+    b.setAttribute("aria-pressed", "true"); col = b.dataset.c;
+  }));
+  pb.addEventListener("click", () => {
+    if (paused) { t0 = performance.now() - tPause * 1000; paused = false; pb.textContent = "暫停"; }
+    else { tPause = now(); paused = true; pb.textContent = "播放"; }
+  });
+  function seek(frac) { const t = clamp(frac, 0, 0.999) * LOOP; if (paused) tPause = t; else t0 = performance.now() - t * 1000; }
+  track.addEventListener("click", e => { const r = track.getBoundingClientRect(); seek((e.clientX - r.left) / r.width); });
+  track.addEventListener("keydown", e => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") { seek((now() + (e.key === "ArrowRight" ? 0.5 : -0.5)) / LOOP); e.preventDefault(); }
+  });
+})();
+</script>
+</body>
+</html>

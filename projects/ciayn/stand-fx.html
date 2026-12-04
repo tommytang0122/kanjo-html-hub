@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>站定充能特效</title>
+<meta name="description" content="Soul Survivor 站定 1 秒充能的七個水墨方案小動畫：圓相收筆、落款印章、墨滴暈開、蓮花綻放、青海波收攏、櫻花聚攏、櫻花散開。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600;700&display=swap">
+<style>
+/* 版面：紙色頁面；上面切顏色與播放速度，下面六張同步播放的水墨畫面，只看「站定那 1 秒」 */
+:root {
+  --paper: #ece2c8;
+  --paper-2: #e3d6b6;
+  --ink: #1b1714;
+  --ink-soft: #5d544a;
+  --line: #c9b994;
+  --murasaki: #6a4a8c;
+  --font-body: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  color-scheme: light;
+}
+html, body { background: var(--paper); color: var(--ink); }
+body {
+  font-family: var(--font-body); font-size: 15px; line-height: 1.7;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 48px;
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 22px; }
+h1 { font-size: 28px; margin: 0; text-wrap: balance; letter-spacing: .04em; }
+.lead { margin: 6px 0 0; color: var(--ink-soft); max-width: 72ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.bar .label { color: var(--ink-soft); font-size: 13px; letter-spacing: .08em; margin-right: 4px; }
+.chip {
+  font: inherit; font-size: 14px; color: var(--ink); background: var(--paper-2);
+  border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px 4px 10px;
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+}
+.chip i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.chip[aria-pressed="true"] { border-color: var(--ink); background: #f4ecd6; }
+.chip:focus-visible, .track:focus-visible { outline: 2px solid var(--murasaki); outline-offset: 2px; }
+.sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+.track { position: relative; height: 26px; display: flex; border: 1px solid var(--line); background: var(--paper-2); cursor: pointer; }
+.track span { display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--ink-soft); border-right: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+.track span:last-of-type { border-right: 0; }
+.track .hot { color: var(--ink); background: #efe5ca; font-weight: 600; }
+.head { position: absolute; top: -3px; bottom: -3px; width: 3px; background: var(--ink); left: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+.card { background: var(--paper-2); border: 1px solid var(--line); display: grid; min-width: 0; }
+.card canvas { display: block; width: 100%; aspect-ratio: 16 / 10; max-width: 100%; background: #e8dcc0; }
+.meta { padding: 12px 14px 14px; display: grid; gap: 6px; min-width: 0; }
+.meta h2 { margin: 0; font-size: 17px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.meta h2 b { color: var(--murasaki); }
+.meta p { margin: 0; color: var(--ink-soft); font-size: 14px; }
+.meta .pc { font-size: 13px; color: var(--ink-soft); }
+.meta .pc em { font-style: normal; color: var(--ink); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>站定充能：水墨版七方案</h1>
+    <p class="lead">只看「站定那 1 秒」：可以選的期間角色身後有淡淡的顏料暈染（各方案相同），玩家停下來之後的 1 秒怎麼表現「正在充能、滿了就開選單」。實際只有 1 秒，可以把速度調慢看細節。</p>
+  </header>
+
+  <div class="bar" role="group" aria-label="顏色與速度">
+    <span class="label">可選的是</span>
+    <button class="chip" data-c="106,74,140" aria-pressed="true"><i style="background:#6a4a8c"></i>形變卡（江戶紫）</button>
+    <button class="chip" data-c="181,138,28" aria-pressed="false"><i style="background:#b58a1c"></i>神器化・進階（金泥）</button>
+    <span class="sep" aria-hidden="true"></span>
+    <span class="label">速度</span>
+    <button class="chip speed" data-s="1" aria-pressed="true">實際速度</button>
+    <button class="chip speed" data-s="0.5" aria-pressed="false">½</button>
+    <button class="chip speed" data-s="0.25" aria-pressed="false">¼</button>
+  </div>
+
+  <div class="track" id="track" tabindex="0" aria-label="時間軸，點一下跳到那個時間">
+    <span style="flex:1.5">走動（可以選了）</span>
+    <span style="flex:1" class="hot">站定 1 秒</span>
+    <span style="flex:1.2">開選單</span>
+    <span style="flex:0.5"></span>
+    <div class="head" id="head"></div>
+  </div>
+
+  <div class="grid">
+    <article class="card">
+      <canvas data-mode="enso"></canvas>
+      <div class="meta">
+        <h2><b>1</b>圓相收筆</h2>
+        <p>腳下一支濃墨的筆沿著圓畫下去，畫完一圈剛好收筆，濺出墨點。</p>
+        <div class="pc"><em>好處</em>：進度一目了然（畫到哪＝站了多久），禪畫味最重。<em>缺點</em>：前一版已經看過，比較沒有新意。</div>
+      </div>
+    </article>
+    <article class="card">
+      <canvas data-mode="seal"></canvas>
+      <div class="meta">
+        <h2><b>2</b>落款印章</h2>
+        <p>角色腳邊一枚方印從上方慢慢壓下，越壓越近、越壓越實，1 秒時「啪」一聲蓋上，紙上留下印痕。印面是篆刻的紋樣，不是字。</p>
+        <div class="pc"><em>好處</em>：蓋章＝確定，意思很直覺，有浮世繪落款的味道。<em>缺點</em>：進度感比圓相弱，要靠下壓的距離看。</div>
+      </div>
+    </article>
+    <article class="card">
+      <canvas data-mode="drop"></canvas>
+      <div class="meta">
+        <h2><b>3</b>墨滴暈開</h2>
+        <p>一滴顏料從頭頂落下，滴到腳邊後在紙上暈開，暈到一定大小開選單。</p>
+        <div class="pc"><em>好處</em>：最像「紙上的水墨」，動作簡單、不搶戲。<em>缺點</em>：暈開的邊界比較模糊，什麼時候會滿不好預測。</div>
+      </div>
+    </article>
+    <article class="card">
+      <canvas data-mode="lotus"></canvas>
+      <div class="meta">
+        <h2><b>4</b>蓮花綻放</h2>
+        <p>腳下一朵墨線勾的蓮花，花瓣隨站定一片片張開，全開時花心設色、開選單。</p>
+        <div class="pc"><em>好處</em>：「站著等花開」的意象很美，也呼應進化、蛻變。<em>缺點</em>：畫面元素最多，怪多時比較雜。</div>
+      </div>
+    </article>
+    <article class="card">
+      <canvas data-mode="wave"></canvas>
+      <div class="meta">
+        <h2><b>5</b>青海波收攏</h2>
+        <p>以角色為中心，一圈圈浮世繪的青海波紋從外往內收攏，收到腳下時開選單。</p>
+        <div class="pc"><em>好處</em>：浮世繪紋樣最鮮明，從畫面邊緣往內收，玩家視線自然被拉回角色。<em>缺點</em>：範圍大，會壓到周圍的怪。</div>
+      </div>
+    </article>
+    <article class="card">
+      <canvas data-mode="gather"></canvas>
+      <div class="meta">
+        <h2><b>6</b>櫻花聚攏</h2>
+        <p>可以選的期間，角色周圍飄著幾片淡淡的櫻花瓣；站定時花瓣打著旋往角色身上聚，聚滿時一圈櫻色暈開、開選單。</p>
+        <div class="pc"><em>好處</em>：有「蓄力」的感覺，櫻色在紙上很醒目，又跟吸魂的魂球完全不同。<em>缺點</em>：站定前就有花瓣在飄，畫面多一點東西。</div>
+      </div>
+    </article>
+    <article class="card">
+      <canvas data-mode="scatter"></canvas>
+      <div class="meta">
+        <h2><b>7</b>櫻花散開</h2>
+        <p>站定時花瓣從角色身上一片片飄出、打著旋往外散，越站越多；站滿那一刻一陣櫻吹雪往四周炸開，開選單。</p>
+        <div class="pc"><em>好處</em>：站定前畫面乾淨，站下去才開始，最後的櫻吹雪很有收尾感。<em>缺點</em>：花瓣往外飄，「快滿了」的感覺比聚攏弱。</div>
+      </div>
+    </article>
+  </div>
+</div>
+
+<script>
+(() => {
+  const W = 480, H = 300;
+  const LOOP = 4.2, STAND = 1.5, OPEN = 2.5, CLOSE = 3.7;
+  const INK = "27,23,20";
+  let col = "106,74,140", speed = 1;
+  let clock = 0, last = performance.now(), seekTo = null;
+
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const ease = k => 1 - Math.pow(1 - k, 3);
+  const easeIn = k => k * k;
+  function rng(seed) { let s = seed % 2147483647; if (s <= 0) s += 2147483646; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+
+  // ---- 筆刷（移植自 docs/art/style-refs/styles/04-ink.js 的 stroke()，簡化） ----
+  function resample(pts, step) {
+    const out = [];
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / step));
+      for (let k = 0; k < n; k++) out.push([ax + (bx - ax) * (k / n), ay + (by - ay) * (k / n)]);
+    }
+    out.push(pts[pts.length - 1]);
+    return out.map((p, i) => {
+      const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)];
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      return { x: p[0], y: p[1], nx: -dy / l, ny: dx / l };
+    });
+  }
+  function brush(g, pts, o) {
+    if (pts.length < 2) return;
+    const r = rng(o.seed || 1);
+    const P = resample(pts, 1.6), n = P.length;
+    const c = o.col || INK, ti = o.ti ?? 0.15, to = o.to ?? 0.3, dry = o.dry ?? 0.4;
+    const wob = []; let wv = 0;
+    for (let i = 0; i < n; i++) { wv += (r() - 0.5) * 0.12; wv *= 0.92; wob.push(1 + wv); }
+    const width = i => {
+      const t = n > 1 ? i / (n - 1) : 0;
+      const a = ti > 0 ? Math.min(1, t / ti) : 1, b = to > 0 ? Math.min(1, (1 - t) / to) : 1;
+      return o.w * (0.2 + 0.8 * Math.sqrt(a)) * (0.08 + 0.92 * Math.sqrt(b)) * wob[i];
+    };
+    g.save(); g.lineJoin = "round"; g.lineCap = "round";
+    g.fillStyle = `rgba(${c},${o.a * (o.body ?? 0.45)})`;
+    g.beginPath();
+    for (let i = 0; i < n; i++) { const p = P[i], w = width(i) * 0.42; i ? g.lineTo(p.x + p.nx * w, p.y + p.ny * w) : g.moveTo(p.x + p.nx * w, p.y + p.ny * w); }
+    for (let i = n - 1; i >= 0; i--) { const p = P[i], w = width(i) * 0.42; g.lineTo(p.x - p.nx * w, p.y - p.ny * w); }
+    g.closePath(); g.fill();
+    const nb = o.bristles || Math.max(4, Math.min(18, Math.round(o.w * 1.1)));
+    for (let b = 0; b < nb; b++) {
+      const off = (nb === 1 ? 0 : b / (nb - 1) - 0.5) * 1.9 + (r() - 0.5) * 0.08;
+      const load = 0.7 + r() * 0.6;
+      g.strokeStyle = `rgba(${c},${o.a * (0.35 + r() * 0.5)})`;
+      g.lineWidth = Math.max(0.6, (o.w / nb) * 1.5);
+      let on = true, started = false;
+      g.beginPath();
+      for (let i = 0; i < n; i++) {
+        const t = n > 1 ? i / (n - 1) : 0;
+        const d = dry * (Math.pow(t, 1.6) * 1.3 + Math.abs(off) * 0.55) / load;
+        if (on && r() < d * 0.22) on = false; else if (!on && r() < (1 - Math.min(1, d)) * 0.35) on = true;
+        const p = P[i], w = width(i) * 0.5, x = p.x + p.nx * w * off, y = p.y + p.ny * w * off;
+        if (on) { if (!started) { g.moveTo(x, y); started = true; } else g.lineTo(x, y); }
+        else if (started) { g.stroke(); g.beginPath(); started = false; }
+      }
+      if (started) g.stroke();
+    }
+    g.restore();
+  }
+  function arc(cx, cy, rx, ry, a0, a1, n) {
+    const pts = [];
+    for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * (i / n); pts.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]); }
+    return pts;
+  }
+  function wash(g, x, y, rad, a, seed, c, sy) {
+    if (rad <= 0.5 || a <= 0) return;
+    const r = rng(seed); const n = 20, pts = []; let v = 0;
+    for (let i = 0; i < n; i++) { v += (r() - 0.5) * 0.2; v *= 0.7; const ang = (i / n) * Math.PI * 2; const rr = rad * (1 + v + (r() - 0.5) * 0.14); pts.push([x + Math.cos(ang) * rr, y + Math.sin(ang) * rr * (sy || 0.92)]); }
+    const gr = g.createRadialGradient(x, y, rad * 0.1, x, y, rad * 1.1);
+    gr.addColorStop(0, `rgba(${c},${a * 0.45})`); gr.addColorStop(0.85, `rgba(${c},${a * 0.8})`); gr.addColorStop(1, `rgba(${c},${a})`);
+    g.save(); g.globalCompositeOperation = "multiply"; g.fillStyle = gr;
+    g.beginPath(); pts.forEach(([px, py], i) => i ? g.lineTo(px, py) : g.moveTo(px, py)); g.closePath(); g.fill(); g.restore();
+  }
+
+  function makeBg(dpr) {
+    const c = document.createElement("canvas"); c.width = W * dpr; c.height = H * dpr;
+    const g = c.getContext("2d"); g.scale(dpr, dpr);
+    g.fillStyle = "#e8dcc0"; g.fillRect(0, 0, W, H);
+    const r = rng(3);
+    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(120,96,60,${r() * 0.05})`; g.fillRect(r() * W, r() * H, 1 + r() * 2, 1); }
+    for (let i = 0; i < 7; i++) wash(g, r() * W, r() * H, 30 + r() * 60, 0.05, 40 + i, "150,130,95");
+    for (let i = 0; i < 46; i++) {
+      const x = r() * W, y = r() * H, s = 0.7 + r() * 0.6;
+      brush(g, [[x, y], [x - 2 * s, y - 7 * s]], { w: 2, a: 0.32, seed: 100 + i, ti: 0.1, to: 0.6 });
+      brush(g, [[x + 3, y], [x + 5 * s, y - 9 * s]], { w: 2, a: 0.28, seed: 300 + i, ti: 0.1, to: 0.6 });
+    }
+    return c;
+  }
+  function makeFoe(dpr) {
+    const c = document.createElement("canvas"); c.width = 26 * dpr; c.height = 26 * dpr;
+    const g = c.getContext("2d"); g.scale(dpr, dpr);
+    wash(g, 13, 13, 8, 0.7, 9, INK);
+    brush(g, arc(13, 13, 8, 7.5, -2.6, 3.0, 24), { w: 2.4, a: 0.8, seed: 21, dry: 0.5 });
+    g.fillStyle = "#e8dcc0"; g.fillRect(9, 11, 2.2, 2.2); g.fillRect(14.5, 11, 2.2, 2.2);
+    return c;
+  }
+
+  const R0 = rng(7);
+  const foes = Array.from({ length: 14 }, (_, i) => ({ a: (i / 14) * Math.PI * 2 + R0() * 0.3, r: 100 + R0() * 60, s: 0.15 + R0() * 0.2 }));
+  // 走一小段，STAND 之後停在畫面中央
+  function playerPos(t) { const tt = Math.min(t, STAND); return [240 - (STAND - tt) * 40, 160 - (STAND - tt) * 8]; }
+
+  function drawPlayer(g, t, lit) {
+    const [x, y] = playerPos(t);
+    const sw = t < STAND ? Math.sin(t * 9) * 4 : 0;
+    if (lit > 0) wash(g, x, y - 6, 16, 0.5 * lit, 5, col);
+    brush(g, arc(x, y - 18, 5, 5, -1.9, 4.3, 18), { w: 2.6, a: 0.95, seed: 2, dry: 0.3 });
+    brush(g, [[x, y - 13], [x + 0.5, y + 2]], { w: 3.2, a: 0.95, seed: 4 });
+    brush(g, [[x, y - 9], [x - 7, y - 3 + sw * 0.3]], { w: 2.4, a: 0.9, seed: 5 });
+    brush(g, [[x, y - 9], [x + 7, y - 4]], { w: 2.4, a: 0.9, seed: 6 });
+    brush(g, [[x, y + 2], [x - 5 - sw, y + 13]], { w: 2.6, a: 0.9, seed: 7 });
+    brush(g, [[x, y + 2], [x + 5 + sw, y + 13]], { w: 2.6, a: 0.9, seed: 8 });
+    brush(g, [[x + 7, y - 4], [x + 26, y - 17]], { w: 3.4, a: 0.85, seed: 9, dry: 0.6 });
+  }
+  function aura(g, t) {
+    if (t >= OPEN) return;
+    const [x, y] = playerPos(t);
+    wash(g, x, y - 6, 28 * (1 + 0.06 * Math.sin(t * 3.2)), 0.12 + 0.05 * Math.sin(t * 3.2), 91, col);
+  }
+
+  // ---- 六種站定充能 ----
+  function enso(g, t, k, x, y) {
+    brush(g, arc(x, y + 12, 34, 14, -1.75, -1.75 + 5.85, 60), { w: 3.2, a: 0.16, seed: 12, dry: 0.5 });
+    if (k > 0) brush(g, arc(x, y + 12, 34, 14, -1.75, -1.75 + 5.85 * k, Math.max(6, Math.round(60 * k))), { w: 6, a: 0.92, seed: 13, dry: 0.55, ti: 0.08, to: k >= 1 ? 0.35 : 0.02 });
+  }
+  function seal(g, t, k, x, y) {
+    // 印從 70px 高處往腳邊壓下，越近越實
+    const e = easeIn(k);
+    const sx = x + 30, sy = y + 4 - (1 - e) * 70;
+    const s = lerp(1.5, 1, e), half = 11 * s;
+    // 地上的影子
+    wash(g, x + 30, y + 14, lerp(4, 12, e), 0.18 * e, 66, INK, 0.4);
+    g.save(); g.globalAlpha = lerp(0.25, 1, e);
+    g.translate(sx, sy); g.rotate(lerp(-0.25, -0.06, e));
+    wash(g, 0, 0, half * 1.05, 0.75, 31, col, 1);
+    // 篆刻紋樣（不是字）：邊框、回紋
+    g.strokeStyle = "rgba(232,220,192,0.9)"; g.lineWidth = 1.6 * s;
+    g.strokeRect(-half + 2.5 * s, -half + 2.5 * s, (half - 2.5 * s) * 2, (half - 2.5 * s) * 2);
+    g.beginPath();
+    g.moveTo(-half * 0.55, -half * 0.5); g.lineTo(half * 0.5, -half * 0.5); g.lineTo(half * 0.5, half * 0.1); g.lineTo(-half * 0.1, half * 0.1); g.lineTo(-half * 0.1, -half * 0.15);
+    g.moveTo(-half * 0.55, -half * 0.5); g.lineTo(-half * 0.55, half * 0.55); g.lineTo(half * 0.55, half * 0.55);
+    g.stroke();
+    g.restore();
+  }
+  function sealMark(g, t, x, y) {
+    // 蓋下之後留在紙上的印痕（開選單那一刻）
+    const k = clamp((t - OPEN) / 0.15, 0, 1);
+    if (t < OPEN) return;
+    const sx = x + 30, sy = y + 4;
+    g.save(); g.translate(sx, sy); g.rotate(-0.06);
+    wash(g, 0, 0, 11.5, 0.85, 33, col, 1);
+    g.strokeStyle = "rgba(232,220,192,0.85)"; g.lineWidth = 1.6;
+    g.strokeRect(-8.5, -8.5, 17, 17);
+    g.beginPath(); g.moveTo(-6, -5.5); g.lineTo(5.5, -5.5); g.lineTo(5.5, 1.1); g.lineTo(-1.1, 1.1); g.lineTo(-1.1, -1.6); g.moveTo(-6, -5.5); g.lineTo(-6, 6); g.lineTo(6, 6); g.stroke();
+    g.restore();
+    if (k < 1) wash(g, sx, sy, 16 + 10 * k, 0.25 * (1 - k), 34, col);
+  }
+  function drop(g, t, k, x, y) {
+    const fall = clamp(k / 0.28, 0, 1);
+    if (fall < 1) {
+      const dy = lerp(y - 70, y + 12, easeIn(fall));
+      wash(g, x - 14, dy, 3.2, 0.85, 41, col, 1.3);
+    } else {
+      const s = ease((k - 0.28) / 0.72);
+      wash(g, x - 14, y + 12, lerp(3, 40, s), lerp(0.7, 0.32, s), 42, col, 0.42);
+      wash(g, x - 14, y + 12, lerp(2, 12, s), 0.5, 43, INK, 0.42);
+    }
+  }
+  function lotus(g, t, k, x, y) {
+    const cx = x, cy = y + 13, e = ease(k);
+    const petals = 8;
+    for (let i = 0; i < petals; i++) {
+      const side = i % 2 ? 1 : -1, idx = Math.floor(i / 2);
+      const open = clamp(e * 1.2 - idx * 0.12, 0, 1);
+      const ang = -Math.PI / 2 + side * (0.12 + open * (0.35 + idx * 0.34));
+      const len = 14 + idx * 3;
+      const tipx = cx + Math.cos(ang) * len * 1.6, tipy = cy + Math.sin(ang) * len * 0.62;
+      const lx = cx + Math.cos(ang - 0.5) * len * 0.8, ly = cy + Math.sin(ang - 0.5) * len * 0.35;
+      const rx = cx + Math.cos(ang + 0.5) * len * 0.8, ry = cy + Math.sin(ang + 0.5) * len * 0.35;
+      if (k >= 1) wash(g, (cx + tipx) / 2, (cy + tipy) / 2, 6 + idx, 0.3, 80 + i, col);
+      brush(g, [[cx, cy], [lx, ly], [tipx, tipy], [rx, ry], [cx, cy]], { w: 1.8, a: 0.35 + 0.55 * (k > 0 ? 1 : 0.4), seed: 70 + i, dry: 0.35, ti: 0.05, to: 0.1 });
+    }
+    brush(g, [[cx - 30, cy + 3], [cx + 30, cy + 3]], { w: 2.4, a: 0.5, seed: 99, ti: 0.1, to: 0.4 });
+  }
+  function wave(g, t, k, x, y) {
+    // 三圈青海波：每圈是一排扇形的鱗紋，從外往內收
+    for (let ring = 0; ring < 3; ring++) {
+      const kk = clamp(k * 1.25 - ring * 0.12, 0, 1);
+      const rad = lerp(150 - ring * 28, 18, ease(kk));
+      const a = (k > 0 ? 0.55 : 0.12) * (1 - kk * 0.3);
+      const n = Math.max(8, Math.round(rad / 7));
+      for (let i = 0; i < n; i++) {
+        const ang = (i / n) * Math.PI * 2 + ring * 0.2;
+        const px = x + Math.cos(ang) * rad, py = y + 8 + Math.sin(ang) * rad * 0.55;
+        const sc = clamp(rad / 120, 0.35, 1) * 7;
+        brush(g, arc(px, py, sc, sc * 0.75, Math.PI, Math.PI * 2, 8), { w: 1.6, a, seed: ring * 100 + i, col: ring === 1 ? col : INK, dry: 0.3, ti: 0.1, to: 0.2 });
+      }
+    }
+  }
+  // 櫻花瓣：櫻色（淡紅）顏料暈染＋一點深一些的邊，尖端有缺口
+  const SAKURA = "236,138,160", SAKURA_RIM = "196,86,112";
+  function petal(g, x, y, s, rot, a) {
+    if (a <= 0) return;
+    g.save(); g.translate(x, y); g.rotate(rot); g.scale(s, s);
+    g.globalCompositeOperation = "multiply";
+    g.beginPath();
+    g.moveTo(0, 4.5);
+    g.bezierCurveTo(-4.2, 2.2, -4.4, -3.2, -1.4, -5);
+    g.lineTo(0, -3.4);
+    g.lineTo(1.4, -5);
+    g.bezierCurveTo(4.4, -3.2, 4.2, 2.2, 0, 4.5);
+    g.closePath();
+    const gr = g.createLinearGradient(0, 4.5, 0, -5);
+    gr.addColorStop(0, `rgba(${SAKURA},${a * 0.95})`);
+    gr.addColorStop(1, `rgba(${SAKURA},${a * 0.5})`);
+    g.fillStyle = gr; g.fill();
+    g.strokeStyle = `rgba(${SAKURA_RIM},${a * 0.6})`; g.lineWidth = 0.7; g.stroke();
+    g.restore();
+  }
+  const motes = (() => { const r = rng(17); return Array.from({ length: 22 }, () => ({ a: r() * Math.PI * 2, d: 70 + r() * 60, s: 1.1 + r() * 0.7, spin: (r() - 0.5) * 8, ph: r() * 6 })); })();
+  function gather(g, t, k, x, y) {
+    for (let i = 0; i < motes.length; i++) {
+      const m = motes[i];
+      const kk = clamp(k * 1.15 - (i % 5) * 0.03, 0, 1);
+      const e = easeIn(kk);
+      const d = lerp(m.d, 6, e);
+      const a = m.a + e * 1.4 + Math.sin(t * 0.8 + m.ph) * 0.05;
+      const bob = k > 0 ? 0 : Math.sin(t * 1.6 + m.ph) * 3;
+      const px = x + Math.cos(a) * d, py = y - 6 + Math.sin(a) * d * 0.7 + bob;
+      if (kk < 1) petal(g, px, py, m.s * lerp(1, 0.6, e), m.ph + t * (0.6 + m.spin * (0.2 + e)), k > 0 ? 0.9 : 0.45);
+    }
+  }
+  const flurry = (() => { const r = rng(29); return Array.from({ length: 30 }, (_, i) => ({ at: (i / 30) * 0.95, a: r() * Math.PI * 2, v: 55 + r() * 45, s: 1 + r() * 0.8, spin: (r() - 0.5) * 9, ph: r() * 6 })); })();
+  function scatter(g, t, k, x, y) {
+    // 站定中：花瓣依序從身上飄出，打著旋往外
+    const el = k * (OPEN - STAND);
+    for (const p of flurry) {
+      if (k < p.at || k <= 0) continue;
+      const age = el - p.at * (OPEN - STAND);
+      const d = 6 + p.v * age;
+      const a = p.a + age * 1.6;
+      petal(g, x + Math.cos(a) * d, y - 8 + Math.sin(a) * d * 0.7 - age * 14, p.s, p.ph + age * p.spin, 0.9 * (1 - age * 0.6));
+    }
+  }
+  const blizzard = (() => { const r = rng(41); return Array.from({ length: 36 }, () => ({ a: r() * Math.PI * 2, v: 120 + r() * 140, s: 1 + r() * 0.9, spin: (r() - 0.5) * 10, ph: r() * 6 })); })();
+  function sakuraBurst(g, t, x, y) {
+    // 站滿那一刻的櫻吹雪
+    const age = t - OPEN;
+    if (age < 0 || age > 0.9) return;
+    for (const p of blizzard) {
+      const d = 8 + p.v * ease(clamp(age / 0.9, 0, 1));
+      const a = p.a + age * 0.8;
+      petal(g, x + Math.cos(a) * d, y - 8 + Math.sin(a) * d * 0.7 + age * 20, p.s, p.ph + age * p.spin, 0.95 * (1 - age / 0.9));
+    }
+  }
+
+  function burstAtOpen(g, t, x, y, mode) {
+    const k = (t - OPEN) / 0.4;
+    if (k < 0 || k > 1) return;
+    const r = rng(5), fade = 1 - k;
+    if (mode === "enso") {
+      for (let i = 0; i < 9; i++) {
+        const a = -1.75 + (r() - 0.5) * 1.4, d = 34 + 26 * ease(k) * (0.4 + r());
+        wash(g, x + Math.cos(a) * d, y + 12 + Math.sin(a) * d * 0.42, 1.5 + r() * 2.5, 0.8 * fade, 200 + i, INK, 1);
+      }
+    } else if (mode === "gather") {
+      wash(g, x, y - 6, 18 + 30 * ease(k), 0.42 * fade, 300, SAKURA);
+    } else if (mode !== "scatter") {
+      wash(g, x, y - 6, 18 + 26 * ease(k), 0.35 * fade, 300, col);
+    }
+  }
+
+  function menu(g, t, x, y) {
+    if (t < OPEN || t >= CLOSE) return;
+    const a = Math.min(clamp((t - OPEN) / 0.2, 0, 1), clamp((CLOSE - t) / 0.2, 0, 1));
+    g.fillStyle = `rgba(232,220,192,${0.55 * a})`; g.fillRect(0, 0, W, H);
+    g.save(); g.globalAlpha = a;
+    brush(g, arc(x, y - 6, 62, 62, -1.6, 4.6, 80), { w: 2.2, a: 0.55, seed: 31, dry: 0.6 });
+    const pig = [col, "47,114,214", "138,132,122"];
+    for (let i = 0; i < 3; i++) {
+      const ang = -Math.PI / 2 + (i - 1) * 1.1;
+      const ox = x + Math.cos(ang) * 62, oy = y - 6 + Math.sin(ang) * 62;
+      wash(g, ox, oy, 12, 0.55, 40 + i, pig[i]);
+      brush(g, arc(ox, oy, 13, 13, -1.4, 4.7, 30), { w: 2.4, a: 0.9, seed: 44 + i });
+    }
+    g.restore();
+  }
+  function caption(g, t) {
+    const s = t < STAND ? "走動中（可以選了）" : t < OPEN ? "站定中" : t < CLOSE ? "站定選單" : "";
+    if (!s) return;
+    g.font = "600 13px 'Noto Serif TC', serif"; g.fillStyle = "rgba(27,23,20,0.78)"; g.fillText(s, 12, 24);
+  }
+
+  const FX = { enso, seal, drop, lotus, wave, gather, scatter };
+  function frame(c, t) {
+    const g = c.g;
+    g.drawImage(c.bg, 0, 0, W, H);
+    const [x, y] = playerPos(t);
+    const k = clamp((t - STAND) / (OPEN - STAND), 0, 1);
+    aura(g, t);
+    const behind = c.mode !== "seal" && c.mode !== "gather" && c.mode !== "scatter";
+    if (behind && t < OPEN) FX[c.mode](g, t, k, x, y);
+    if (c.mode === "enso" && t >= OPEN && t < OPEN + 0.5) enso(g, t, 1, x, y);
+    if (c.mode === "drop" && t >= OPEN && t < OPEN + 0.5) drop(g, t, 1, x, y);
+    if (c.mode === "lotus" && t >= OPEN && t < OPEN + 0.5) lotus(g, t, 1, x, y);
+    if (c.mode === "seal") sealMark(g, t, x, y);
+    for (const f of foes) {
+      const a = f.a + t * f.s;
+      g.drawImage(c.foe, x + Math.cos(a) * f.r - 13, y + Math.sin(a) * f.r * 0.8 - 13, 26, 26);
+    }
+    drawPlayer(g, t, 0);
+    if (!behind && t < OPEN) FX[c.mode](g, t, k, x, y);
+    if (c.mode === "scatter") sakuraBurst(g, t, x, y);
+    burstAtOpen(g, t, x, y, c.mode);
+    menu(g, t, x, y);
+    caption(g, t);
+  }
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const bg = makeBg(dpr), foe = makeFoe(dpr);
+  const cards = [...document.querySelectorAll("canvas[data-mode]")].map(cv => {
+    cv.width = W * dpr; cv.height = H * dpr;
+    const g = cv.getContext("2d"); g.scale(dpr, dpr);
+    return { g, mode: cv.dataset.mode, bg, foe };
+  });
+
+  const head = document.getElementById("head"), track = document.getElementById("track");
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce) { speed = 0; clock = 2.1; }
+  function render(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    clock = (clock + dt * speed) % LOOP;
+    for (const c of cards) frame(c, clock);
+    head.style.left = `${(clock / LOOP) * 100}%`;
+    requestAnimationFrame(render);
+  }
+  requestAnimationFrame(render);
+
+  document.querySelectorAll(".chip:not(.speed)").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll(".chip:not(.speed)").forEach(x => x.setAttribute("aria-pressed", "false"));
+    b.setAttribute("aria-pressed", "true"); col = b.dataset.c;
+  }));
+  document.querySelectorAll(".chip.speed").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll(".chip.speed").forEach(x => x.setAttribute("aria-pressed", "false"));
+    b.setAttribute("aria-pressed", "true"); speed = parseFloat(b.dataset.s);
+  }));
+  function seek(frac) { clock = clamp(frac, 0, 0.999) * LOOP; }
+  track.addEventListener("click", e => { const r = track.getBoundingClientRect(); seek((e.clientX - r.left) / r.width); });
+  track.addEventListener("keydown", e => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") { seek((clock + (e.key === "ArrowRight" ? 0.2 : -0.2)) / LOOP); e.preventDefault(); }
+  });
+})();
+</script>
+</body>
+</html>
