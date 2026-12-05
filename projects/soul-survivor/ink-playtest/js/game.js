@@ -297,7 +297,8 @@
     S.shockO = times(3, (v) => mark('markOver', 'shock', 7180 + v * 7));
     // 吹雪：冰刀波（朝右烘，畫的時候轉）、碎冰（半徑 200）
     S.crescent = times(3, (v) => sprite(48, 82, 32, 41, (g) => TR.crescent(g, O, 0, 'ice', 6500 + v * 10)));
-    S.iceBurst = times(2, (v) => sprite(440, 440, 220, 220, (g) => TR.area(g, O, 200, 'ice', 6100 + v * 13)));
+    S.iai = [44, 26].map((wd, i) => sprite(2 * 220 + 40, 2 * 220 + 40, 240, 240, (g) => A.iaiRing(g, TR, 220, wd, 15500 + i * 13)));
+    S.iceBurst = times(2, (v) => sprite(480, 480, 240, 240, (g) => TR.area(g, O, 220, 'ice', 6100 + v * 13)));
     // 落雷的圈（妙爾尼爾用）
     S.tRing = times(2, (v) => sprite(236, 236, 118, 118, (g) => TR.ring(g, O, 90, 'thunder', 7300 + v * 11)));
     // 歸燕：箭（朝右、箭頭在原點）、燕子兩個翅膀位置、命中爆炸的墨圈
@@ -977,41 +978,43 @@
     if (Math.hypot(o.x - last[0], o.y - last[1]) > gap) { o.hist.push([o.x, o.y]); if (o.hist.length > max) o.hist.shift(); }
   }
 
-  // ============================== 5. 吹雪・刃風（T4）：名刀一揮（扇形 ±0.9、觸及 161），起手往前射三道冰刀波；
-  // 冰緩中的怪再挨一下就凍住；揮砍打死凍住的怪，原地炸半徑 200 的碎冰 ==============================
-  const FUB = { REACH: 161, HALF: 0.9, WIND: 0.1, SWING: 0.14, REC: 0.22, CD: 0.42, DMG: 52, BLADE: 92, W_SPEED: 400, W_LIFE: 0.75, W_DMG: 26, CHILL: 2, BURST_R: 200, BURST_DMG: 42 };
+  // ============================== 5. 破碎刀・冰閃（T4）：居合——以自己為中心半徑 220 的圓斬，0.18、0.40 秒各一次，出手變慢（×0.6）；
+  // 起手朝十字各放一道冰刀波；冰緩中的再挨一下凍住，凍住被打死炸半徑 220 的碎冰 ==============================
+  const FUB = { R: 220, HITS: [0.18, 0.4], DUR: 0.5, CD: 0.7, DMG: 52, BLADE: 92, W_SPEED: 400, W_LIFE: 0.75, W_DMG: 26, CHILL: 2, BURST_R: 220, BURST_DMG: 42 };
   function fubukiUpdate(w, dt) {
     const p = G.p;
     if (w.phase === 'idle') {
       w.cd -= dt;
-      if (w.cd <= 0 && nearestEnemy(p.x, p.y, FUB.REACH)) {
-        w.aim = bestAim(FUB.REACH, FUB.HALF, p.face);
-        w.dir = -w.dir;
-        w.phase = 'wind'; w.t = 0; w.hitDone = false;
+      if (w.cd > 0 || !nearestEnemy(p.x, p.y, FUB.R)) return;
+      w.aim = p.face; w.phase = 'iai'; w.t = 0; w.next = 0;
+      for (let k = 0; k < 4; k++) {
+        const a = w.aim + (k * Math.PI) / 2, c = pol(p, a, 30);
+        G.crescents.push({ x: c.x, y: c.y, a, t: 0, hits: new Set(), n: 0, v: pick(3) });
+        bump('iaiWave');
       }
       return;
     }
     w.t += dt;
-    if (w.phase === 'wind' && w.t >= FUB.WIND) {
-      w.phase = 'swing'; w.t = 0;
-      for (const d of [-0.26, 0, 0.26]) {
-        const a = w.aim + d, c = pol(p, a, 30);
-        G.crescents.push({ x: c.x, y: c.y, a, t: 0, hits: new Set(), n: 0, v: pick(3) });
-      }
-    } else if (w.phase === 'swing') {
-      if (!w.hitDone && w.t >= FUB.SWING * 0.5) {
-        w.hitDone = true;
-        const bursts = [];
-        for (const e of sectorTargets(FUB.REACH, w.aim, FUB.HALF)) if (iceHit(e, FUB.DMG)) bursts.push({ x: e.x, y: e.y });
-        bursts.slice(0, 3).forEach(shatter);
-      }
-      if (w.t >= FUB.SWING) { w.phase = 'rec'; w.t = 0; }
-    } else if (w.phase === 'rec' && w.t >= FUB.REC) { w.phase = 'idle'; w.cd = FUB.CD; }
+    while (w.next < 2 && w.t >= FUB.HITS[w.next]) iaiCut(w, w.next++);
+    if (w.t >= FUB.DUR) { w.phase = 'idle'; w.cd = FUB.CD; }
+  }
+  function iaiCut(w, i) {
+    const p = G.p, bursts = [];
+    let n = 0;
+    for (const e of G.enemies) {
+      if (e.dead || Math.hypot(e.x - p.x, e.y - p.y) > FUB.R + e.r * 0.6) continue;
+      if (iceHit(e, FUB.DMG, n++ % 3 !== 0)) bursts.push({ x: e.x, y: e.y });
+    }
+    bursts.slice(0, 3).forEach(shatter);
+    G.fx.push({ kind: 'iai', i, x: p.x, y: p.y, rot: w.aim + i * 0.9, t: 0, life: 0.3 });
+    if (i === 0 && n) G.hitstop = Math.max(G.hitstop, 0.05);
+    G.shake = Math.max(G.shake, i ? 2 : 3);
+    bump('iai');
   }
   // 冰的一下：冰緩中的先凍住（凍住的時間＝剩下的冰緩 ×0.5），再扣血、再冰緩。回傳「打死了一隻凍住的」
-  function iceHit(e, dmg) {
+  function iceHit(e, dmg, quiet) {
     if (e.chillT > 0) freeze(e, Math.max(0.3, e.chillT * 0.5));
-    const killed = hit(e, dmg);
+    const killed = hit(e, dmg, { quiet: !!quiet });
     if (!killed) chill(e, FUB.CHILL);
     return killed && e.freezeT > 0;
   }
@@ -1037,14 +1040,6 @@
       if (c.t >= FUB.W_LIFE) c.done = true;
     }
     G.crescents = G.crescents.filter((c) => !c.done);
-  }
-  function fubukiBlade(p, w) {
-    const right = Math.cos(p.face) >= 0, rest = right ? 0.95 : Math.PI - 0.95;
-    const a0 = w.aim - w.dir * FUB.HALF, a1 = w.aim + w.dir * FUB.HALF, back = a0 - w.dir * 0.35;
-    if (w.phase === 'wind') return lerpAng(rest, back, ease(w.t / FUB.WIND));
-    if (w.phase === 'swing') return back + (a1 - back) * ease(w.t / FUB.SWING);
-    if (w.phase === 'rec') return w.t < 0.08 ? a1 : lerpAng(a1, rest, ease((w.t - 0.08) / (FUB.REC - 0.08)));
-    return rest;
   }
 
   // 落雷的畫面（妙爾尼爾的雷柱用）：從上方 430 劈下來的閃電＋地上的雷圈
@@ -1681,7 +1676,8 @@
       hand = pol(p, right ? -1.3 : Math.PI + 1.3, 14);
       fn = () => A.meteorHammer(ctx, hand, p, w.spin);
     } else if (G.weapon === WI.fubuki) {
-      const a = fubukiBlade(p, w);
+      // 收刀在腰間；居合時刀轉一整圈（到第二段斬完）
+      const a = w.phase === 'iai' ? w.aim + TAU * ease(Math.min(1, w.t / FUB.HITS[1])) : right ? 2.5 : Math.PI - 2.5;
       hand = pol(p, a, 14);
       fn = () => A.katana(ctx, hand, a, FUB.BLADE);
     } else if (G.weapon === WI.bow) {
@@ -1758,6 +1754,7 @@
     for (const f of G.fx) {
       const q = f.t / f.life;
       if (f.kind === 'shatter') put(SPR.iceBurst[f.v], f.x, f.y, q < 0.4 ? 1 : 1 - (q - 0.4) / 0.6, f.rot, 0.55 + 0.45 * ease(f.t / 0.14));
+      else if (f.kind === 'iai') put(SPR.iai[f.i], f.x, f.y, 1 - q * q, f.rot);
       else if (f.kind === 'whirl') put(SPR.whirl, f.x, f.y, q < 0.3 ? 1 : 1 - (q - 0.3) / 0.7, f.rot, 0.85 + 0.15 * ease(f.t / 0.12));
       else if (f.kind === 'vring') put(SPR.vring[f.i], f.x, f.y, q < 0.3 ? 1 : 1 - (q - 0.3) / 0.7, f.rot, 0.8 + 0.2 * ease(f.t / 0.16));
     }
@@ -1917,13 +1914,6 @@
       const q = Math.min(1, w.t / KNEE.SWING);
       ctx.globalAlpha = w.t > KNEE.SWING ? Math.max(0, 1 - (w.t - KNEE.SWING) / 0.1) : 1;
       TR.sweep(ctx, p, w.aim - KNEE.HALF, w.aim - KNEE.HALF + 2 * KNEE.HALF * Math.max(0.15, ease(q)), KNEE.REACH, 26, 12400 + A.seedOff);
-      ctx.globalAlpha = 1;
-    }
-    if (!G.dead && G.weapon === WI.fubuki && (w.phase === 'swing' || (w.phase === 'rec' && w.t < 0.16))) {
-      const q = w.phase === 'swing' ? Math.min(1, w.t / FUB.SWING) : 1;
-      const a0 = w.aim - w.dir * FUB.HALF;
-      ctx.globalAlpha = w.phase === 'rec' ? 1 - w.t / 0.16 : 1;
-      TR.sweep(ctx, p, a0, a0 + 2 * w.dir * FUB.HALF * Math.max(0.15, ease(q)), FUB.REACH, 44, 6600 + A.seedOff);
       ctx.globalAlpha = 1;
     }
     if (G.dead) put(SPR.hat, G.hat.x, G.hat.y, Math.min(1, G.deadT / 0.2), G.hat.rot);

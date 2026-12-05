@@ -33,4 +33,10 @@
       wash(ctx, x + 0.4, y + 6, 2.1, { col: '150,30,20', a: 0.9, seed: seed + 6 + k });
     }
   };
+
+  // ---- 居合：整圈的揮痕，內緣一道紙白 ----
+  ART.iaiRing = function (ctx, tr, R, w, seed) {
+    tr.sweep(ctx, { x: 0, y: 0 }, 0, TAU * 0.97, R, w, seed);
+    stroke(ctx, arcPts(0, 0, R - w * 0.55, R - w * 0.55, 0.2, 0.2 + TAU * 0.9, 120, 0.01, U.rng(seed + 9)), { w: 2.6, a: 0.9, col: PAPERW, ti: 0.3, to: 0.05, dry: 0.3, seed: seed + 10, bristles: 2, body: 1 });
+  };
 })();
