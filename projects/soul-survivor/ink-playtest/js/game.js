@@ -25,6 +25,7 @@
     { key: 'staff', id: 'sage_staff', name: '賢者法杖・火', short: '賢者', tier: 'T4', page: 1 },
     { key: 'meteor', id: 'meteor_skyfall', name: '流星・天墜', short: '流星', tier: 'T4', page: 1 },
     { key: 'mjolnir', id: 'thunder_god_mace', name: '妙爾尼爾', short: '雷錘', tier: 'T4', page: 1 },
+    { key: 'fujin', id: 'fujin_tornado', name: '風神・龍捲', short: '風神', tier: 'T4', page: 1 },
     { key: 'bow', id: 'swallow_flock', name: '歸燕・群翔', short: '歸燕', tier: 'T4', page: 1 },
     { key: 'lantern', id: 'ghost_lantern_parade', name: '鬼燈・百鬼夜行', short: '鬼燈', tier: 'T4', page: 1 },
     { key: 'hana', id: 'hanafuda_hanami', name: '花札・花見酒', short: '花札', tier: 'T4', page: 1 },
@@ -329,6 +330,9 @@
     S.mount = times(2, (v) => sprite(80, 60, 40, 34, (g) => A.volcano(g, O, 15600 + v * 11)));
     S.smoke = sprite(50, 50, 25, 32, (g) => A.smoke(g, O, 15650));
     // 蜻蛉切：突刺（朝右、從原點起，長 220）
+    // 風神：風爆（半徑 70）、龍捲四格
+    S.wburst = times(3, (v) => sprite(170, 170, 85, 85, (g) => A.windBurst(g, O, 70, 15900 + v * 13)));
+    S.tornado = times(4, (f) => sprite(110, 120, 55, 100, (g) => A.tornado(g, O, f, 15950)));
     S.thrust = times(2, (v) => sprite(250, 40, 10, 20, (g) => A.thrust(g, 220, 15810 + v * 7)));
     SPR = S;
     STATS.bake = performance.now() - t0;
@@ -336,7 +340,7 @@
 
   // ============================== 狀態 ==============================
   // 各武器自己的場上物件：換武器、重來時清掉
-  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls', 'famOrbs', 'famZones', 'minis', 'mounts', 'hammers', 'pillars'];
+  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls', 'famOrbs', 'famZones', 'minis', 'mounts', 'hammers', 'pillars', 'winds', 'tornados'];
   let G = null;
   function newGame() {
     const weapon = G ? G.weapon : clamp(+(QS.get('w') || 0) | 0, 0, WEAPONS.length - 1);
@@ -1221,6 +1225,70 @@
     G.arrows = G.arrows.filter((o) => !o.done);
   }
 
+  // ============================== 風神・龍捲（T4）：木弓放風矢，穿透全部，命中炸風爆（半徑 70、緩速）；
+  // 每第 4 箭第一次打到怪時生一道直行的龍捲（3 秒、每 0.5 秒 ×0.4） ==============================
+  const FUJIN = { RANGE: 520, DRAW: 0.35, REL: 0.12, CD: 0.45, SPEED: 900, LIFE: 0.6, R: 7, DMG: 56, BURST_R: 70, SLOW: 1.2, EVERY: 4, TOR_R: 60, TOR_SPEED: 80, TOR_LIFE: 3, TOR_TICK: 0.5, TOR_MUL: 0.4, TOR_MAX: 6 };
+  function fujinUpdate(w, dt) {
+    const p = G.p;
+    if (w.phase === 'idle') {
+      w.cd -= dt;
+      const tg = w.cd <= 0 && nearestEnemy(p.x, p.y, FUJIN.RANGE);
+      if (tg) { w.phase = 'draw'; w.t = 0; w.tg = tg; w.aim = angTo(p, tg); }
+      return;
+    }
+    w.t += dt;
+    if (w.phase === 'draw') {
+      if (w.tg && !w.tg.dead) w.aim = lerpAng(w.aim, angTo(p, w.tg), Math.min(1, dt * 12));
+      if (w.t >= FUJIN.DRAW) {
+        w.count++;
+        const s = pol(p, w.aim, 30);
+        G.winds.push({ x: s.x, y: s.y, a: w.aim, t: 0, hit: new Set(), tor: w.count % FUJIN.EVERY === 0, hist: [[s.x, s.y]], seed: pick(999) });
+        w.phase = 'rel'; w.t = 0;
+      }
+    } else if (w.phase === 'rel' && w.t >= FUJIN.REL) { w.phase = 'idle'; w.cd = FUJIN.CD; }
+  }
+  function updateWinds(dt) {
+    for (const o of G.winds) {
+      o.t += dt;
+      o.x += Math.cos(o.a) * FUJIN.SPEED * dt;
+      o.y += Math.sin(o.a) * FUJIN.SPEED * dt;
+      pushHist(o, 9, 16);
+      for (const e of G.enemies) {
+        if (e.dead || o.hit.has(e.id) || Math.hypot(e.x - o.x, e.y - o.y) > FUJIN.R + e.r) continue;
+        o.hit.add(e.id);
+        const at = { x: e.x, y: e.y };
+        hit(e, FUJIN.DMG);
+        e.slowT = Math.max(e.slowT, FUJIN.SLOW);
+        for (const f of G.enemies) {
+          if (f.dead || f === e || Math.hypot(f.x - at.x, f.y - at.y) > FUJIN.BURST_R + f.r * 0.5) continue;
+          hurt(f, FUJIN.DMG * 0.5, { quiet: true });
+          f.slowT = Math.max(f.slowT, FUJIN.SLOW);
+        }
+        G.fx.push({ kind: 'wburst', x: at.x, y: at.y, t: 0, life: 0.4, v: pick(3), rot: rnd() * TAU });
+        bump('wburst');
+        if (o.tor) {
+          o.tor = false;
+          if (G.tornados.length >= FUJIN.TOR_MAX) G.tornados.shift();
+          G.tornados.push({ x: at.x, y: at.y, a: o.a, t: 0, tick: FUJIN.TOR_TICK });
+          bump('tornado');
+        }
+      }
+      if (o.t >= FUJIN.LIFE) o.done = true;
+    }
+    G.winds = G.winds.filter((o) => !o.done);
+    for (const tw of G.tornados) {
+      tw.t += dt;
+      tw.x += Math.cos(tw.a) * FUJIN.TOR_SPEED * dt;
+      tw.y += Math.sin(tw.a) * FUJIN.TOR_SPEED * dt;
+      tw.tick -= dt;
+      if (tw.tick <= 0) {
+        tw.tick += FUJIN.TOR_TICK;
+        for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - tw.x, e.y - tw.y) < FUJIN.TOR_R + e.r * 0.5) hurt(e, FUJIN.DMG * FUJIN.TOR_MUL, { quiet: true });
+      }
+    }
+    G.tornados = G.tornados.filter((tw) => tw.t < FUJIN.TOR_LIFE);
+  }
+
   // ============================== 8. 鬼燈・百鬼夜行（T4）：不揮武器，每秒對身邊半徑 280 脈動一次、點燃；
   // 燃燒中死掉的怪變成鬼火（最多 7 座、20 秒），每秒往 350 內的怪射一發，首領級優先 ==============================
   const LAN = { R: 280, CD: 1.0, DMG: 30, IGNITE: 2.5, WISP_MAX: 7, WISP_LIFE: 20, WISP_INT: 1.0, WISP_RANGE: 350, WISP_DMG: 36, SEEK_SPEED: 480, SEEK_TURN: 6, SEEK_LIFE: 1.4, SEEK_MAX: 32 };
@@ -1660,9 +1728,9 @@
     const l = Math.hypot(x, y);
     return l > 1 ? { x: x / l, y: y / l } : l < 0.12 ? { x: 0, y: 0 } : { x, y };
   }
-  const UPDATE = { axe: axeUpdate, staff: staffUpdate, knee: kneeUpdate, meteor: meteorUpdate, fubuki: fubukiUpdate, bow: bowUpdate, lantern: lanternUpdate, hana: hanaUpdate, volcano: volUpdate, mjolnir: mjUpdate, spear: spearUpdate };
+  const UPDATE = { axe: axeUpdate, staff: staffUpdate, knee: kneeUpdate, meteor: meteorUpdate, fubuki: fubukiUpdate, bow: bowUpdate, lantern: lanternUpdate, hana: hanaUpdate, volcano: volUpdate, mjolnir: mjUpdate, spear: spearUpdate, fujin: fujinUpdate };
   // 出手中臉朝出手的方向：膝丸只看揮的那一下，這些是 phase 不是 idle 就算
-  const BUSY = new Set(['axe', 'fubuki', 'bow', 'volcano', 'spear']);
+  const BUSY = new Set(['axe', 'fubuki', 'bow', 'volcano', 'spear', 'fujin']);
   function busy() {
     const w = G.w, key = curKey();
     if (key === 'knee') return w.phase === 'swing';
@@ -1766,6 +1834,7 @@
     updateGrounds(dt);
     updateCrescents(dt);
     updateArrows(dt);
+    updateWinds(dt);
     updateWisps(dt);
     updateSeekers(dt);
     updateCards(dt);
@@ -1864,11 +1933,12 @@
       const a = w.phase === 'iai' ? w.aim + TAU * ease(Math.min(1, w.t / FUB.HITS[1])) : right ? 2.5 : Math.PI - 2.5;
       hand = pol(p, a, 14);
       fn = () => A.katana(ctx, hand, a, FUB.BLADE);
-    } else if (G.weapon === WI.bow) {
+    } else if (G.weapon === WI.bow || G.weapon === WI.fujin) {
       const a = w.phase === 'idle' ? p.face : w.aim;
       hand = pol(p, a, 14);
-      const pull = w.phase === 'draw' ? ease(w.t / BOW.DRAW) : 0;
-      const trem = w.phase === 'rel' ? 1 - w.t / BOW.REL : 0;
+      const DR = G.weapon === WI.bow ? BOW : FUJIN;
+      const pull = w.phase === 'draw' ? ease(w.t / DR.DRAW) : 0;
+      const trem = w.phase === 'rel' ? 1 - w.t / DR.REL : 0;
       fn = () => A.longbow(ctx, hand, a, pull, trem);
       return A.hero(ctx, p, hand, fn, p.step, true);
     } else if (G.weapon === WI.lantern) {
@@ -1951,6 +2021,7 @@
       else if (f.kind === 'iai') put(SPR.iai[f.i], f.x, f.y, 1 - q * q, f.rot);
       else if (f.kind === 'whirl') put(SPR.whirl, f.x, f.y, q < 0.3 ? 1 : 1 - (q - 0.3) / 0.7, f.rot, 0.85 + 0.15 * ease(f.t / 0.12));
       else if (f.kind === 'vring') put(SPR.vring[f.i], f.x, f.y, q < 0.3 ? 1 : 1 - (q - 0.3) / 0.7, f.rot, 0.8 + 0.2 * ease(f.t / 0.16));
+      else if (f.kind === 'wburst') put(SPR.wburst[f.v], f.x, f.y, 1 - q * q, f.rot, 0.7 + 0.3 * ease(f.t / 0.12));
       else if (f.kind === 'thrust') put(SPR.thrust[0], f.x, f.y, q < 0.4 ? 1 : 1 - (q - 0.4) / 0.6, f.rot);
     }
     if (G.weapon === WI.lantern && !G.dead) {
@@ -2076,6 +2147,12 @@
       if (o.back) put(SPR.swallow[Math.floor(G.t * 12 + o.seed) % 2], o.x, o.y, null, o.a);
       else put(SPR.arrow, o.x, o.y, null, o.a);
     }
+    for (const o of G.winds) {
+      const pts = o.hist.concat([[o.x, o.y]]);
+      if (pts.length >= 4) TR.trail(ctx, pts, null, 11, o.seed);
+      put(SPR.arrow, o.x, o.y, null, o.a);
+    }
+    for (const tw of G.tornados) put(SPR.tornado[Math.floor(G.t * 12) % 4], tw.x, tw.y, Math.min(1, tw.t / 0.2) * (tw.t > FUJIN.TOR_LIFE - 0.4 ? (FUJIN.TOR_LIFE - tw.t) / 0.4 : 1));
     for (const s of G.seekers) {
       const pts = s.hist.concat([[s.x, s.y]]);
       if (pts.length >= 4) TR.trail(ctx, pts, s.kind === 'fly' ? null : 'ghost', s.kind === 'fly' ? 6 : 7, s.seed);

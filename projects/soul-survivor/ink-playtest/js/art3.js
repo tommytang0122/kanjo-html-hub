@@ -83,4 +83,30 @@
     for (const k of [-1, 1]) stroke(ctx, [[len * 0.25, k * 11], [len * 0.95, k * 6]], { w: 1.6, a: 0.5, ti: 0.3, to: 0.4, dry: 0.6, seed: seed + 2 + k, bristles: 2 });
     stroke(ctx, [[len * (2 / 3), 0], [len * 0.99, 0]], { w: 5, a: 1, col: PAPERW, ti: 0.15, to: 0.6, dry: 0.15, seed: seed + 1, bristles: 2, body: 1 });
   };
+
+  // ---- 風爆：一圈往外捲的乾筆 ----
+  ART.windBurst = function (ctx, c, R, seed) {
+    const r = U.rng(seed);
+    wash(ctx, c.x, c.y, R * 0.6, { col: INKC, a: 0.05, center: 0.3, seed, rough: 0.2 });
+    for (let i = 0; i < 7; i++) {
+      const a0 = (i / 7) * TAU + r() * 0.3, pts = [];
+      for (let k = 0; k <= 10; k++) { const t = k / 10; pts.push(xy(pol(c, a0 + t * 1.5, R * (0.3 + 0.7 * t)))); }
+      stroke(ctx, pts, { w: 4.2, a: 0.6, ti: 0.4, to: 0.1, dry: 0.7, dryAt: (t) => 1 - t, seed: seed + 1 + i, bristles: 5, body: 0.3 });
+    }
+  };
+  // ---- 龍捲：由上往下收窄的漏斗，一層層半圈的墨旋；frame 0–3 輪播 ----
+  ART.tornado = function (ctx, c, frame, seed) {
+    // 地上的影子用柔邊的橢圓（K.wash 壓扁後看得出稜角）
+    ctx.save();
+    ctx.translate(c.x, c.y + 4); ctx.scale(1.4, 0.35);
+    const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 24);
+    gr.addColorStop(0, `rgba(${INKC},0.2)`); gr.addColorStop(0.6, `rgba(${INKC},0.12)`); gr.addColorStop(1, `rgba(${INKC},0)`);
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, 24, 0, TAU); ctx.fill();
+    ctx.restore();
+    for (let k = 0; k < 7; k++) {
+      const y = c.y - k * 12, rx = 7 + k * 5, sway = Math.sin(k * 0.9 + frame * 1.2) * 4;
+      const ph = frame * (TAU / 4) + k * 0.7;
+      stroke(ctx, arcPts(c.x + sway, y, rx, rx * 0.32, ph, ph + Math.PI * 1.3, 24, 0.03, U.rng(seed + k)), { w: 3.4 + k * 0.35, a: 0.62, ti: 0.3, to: 0.3, dry: 0.65, seed: seed + 10 + k, bristles: 5, body: 0.35 });
+    }
+  };
 })();
