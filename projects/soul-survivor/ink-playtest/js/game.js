@@ -317,6 +317,7 @@
       enemies: [], herds: [], souls: [], decals: [], fx: [], nums: [],
       stock: [0, 0, 0, 0, 0], kills: 0, shake: 0, hitstop: 0, herdT: 9, tideColor: pick(4), tideT: 40, weapon, w: null, nextId: 1,
       hp: PLAYER_HP, maxHp: PLAYER_HP, invuln: 0, hurtT: 0, blinkT: 0, dodgeCd: 0, dash: null, dead: false, deadT: 0, hat: null, damageTaken: 0,
+      stat: {},
     };
     for (const f of FIELD) G[f] = [];
     G.w = newWeaponState();
@@ -370,6 +371,8 @@
   }
 
   // ============================== 傷害、死亡、魂 ==============================
+  // 測試用：招式發生的次數（probe 讀 G.stat）
+  function bump(k) { G.stat[k] = (G.stat[k] || 0) + 1; }
   function addNum(e, amt, crit) {
     G.nums.push({ x: e.x + (rnd() - 0.5) * 12, y: e.y - e.r - 6, text: String(Math.round(amt)), crit: !!crit, t: 0, v: pick(3) });
     if (G.nums.length > 48) G.nums.shift();
@@ -2112,6 +2115,11 @@
     if (AUTO) start();
     requestAnimationFrame(frame);
   }
-  window.__PLAY = { get G() { return G; }, SET, STATS, setWeapon, start, pause, dodge, restart, get k() { return k; }, dbg: { playCard, hanami, hurt: playerHurt, chidoriBolt } };
+  window.__PLAY = {
+    get G() { return G; }, get ready() { return ready; }, get page() { return 0; }, SET, STATS, WEAPONS, setWeapon, start, pause, dodge, restart, get k() { return k; },
+    // 固定步長跑 sec 秒的模擬，每 0.5 秒畫一張（畫圖的錯誤也要抓得到）
+    sim(sec) { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { update(1 / 60); if (i % 30 === 29) render(); } render(); },
+    dbg: { playCard, hanami, hurt: playerHurt },
+  };
   boot();
 })();
