@@ -21,7 +21,7 @@
     { key: 'fubuki', id: 'fubuki_blade_wind', name: '破碎刀・冰閃', short: '破碎刀', tier: 'T4', page: 0 },
     { key: 'knee', id: 'charlotte_nest', name: '膝丸・蜘蛛切', short: '膝丸', tier: 'T4', page: 0 },
     { key: 'volcano', id: 'fire_volcano_hammer', name: '火山巨人錘', short: '火山', tier: 'T4', page: 0 },
-    { key: 'staff', id: 'fire_staff', name: '火法杖', short: '法杖', tier: 'T3', page: 1 },
+    { key: 'staff', id: 'sage_staff', name: '賢者法杖・火', short: '賢者', tier: 'T4', page: 1 },
     { key: 'meteor', id: 'meteor_skyfall', name: '流星・天墜', short: '流星', tier: 'T4', page: 1 },
     { key: 'bow', id: 'swallow_flock', name: '歸燕・群翔', short: '歸燕', tier: 'T4', page: 1 },
     { key: 'lantern', id: 'ghost_lantern_parade', name: '鬼燈・百鬼夜行', short: '鬼燈', tier: 'T4', page: 1 },
@@ -317,6 +317,7 @@
     S.wave460 = sprite(964, 964, 482, 482, (g) => A.inkWave(g, O, 460, 10100));
     // 火山：三圈火的震波（120、200、300）、火球
     S.vring = [120, 200, 300].map((R, i) => sprite(2 * R + 30, 2 * R + 30, R + 15, R + 15, (g) => TR.area(g, O, R, 'fire', 11400 + i * 17, { ringOnly: true, motes: 0 })));
+    S.fam = sprite(30, 30, 15, 15, (g) => TR.orb(g, O, { x: 1, y: 0 }, 'fire', 6, 15400));
     S.fireOrb = sprite(42, 30, 28, 15, (g) => TR.orb(g, O, { x: 1, y: 0 }, 'fire', 8, 11550));
     SPR = S;
     STATS.bake = performance.now() - t0;
@@ -324,7 +325,7 @@
 
   // ============================== 狀態 ==============================
   // 各武器自己的場上物件：換武器、重來時清掉
-  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls'];
+  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls', 'famOrbs', 'famZones', 'minis'];
   let G = null;
   function newGame() {
     const weapon = G ? G.weapon : clamp(+(QS.get('w') || 0) | 0, 0, WEAPONS.length - 1);
@@ -620,7 +621,7 @@
     kill(e, { exec: true });
   }
 
-  // ============================== 2. 火法杖（T3）：施法 0.6 秒放出三顆追蹤火球；命中炸一圈（半徑 50）並留下火地（半徑 100） ==============================
+  // ============================== 2. 賢者法杖・火（T4）：本體同火法杖——施法 0.6 秒放出三顆追蹤火球；命中炸一圈（半徑 50）並留下火地（半徑 100） ==============================
   const STAFF = { CAST: 0.6, CD: 0.75, SPEED: 540, TURN: 4, LIFE: 1.7, DMG: 48, R: 10 };
   function staffPose(p, w) {
     const right = Math.cos(p.face) >= 0;
@@ -641,6 +642,7 @@
   }
   function staffUpdate(w, dt) {
     const p = G.p;
+    sageFamiliars(w, dt);
     if (w.phase === 'idle') {
       w.cd -= dt;
       if (w.cd <= 0 && nearestEnemy(p.x, p.y, 600)) { w.phase = 'cast'; w.t = 0; }
@@ -683,6 +685,65 @@
     G.fx.push({ kind: 'ring', x: at.x, y: at.y, t: 0, life: 0.4, v: pick(3), rot: rnd() * TAU });
     G.grounds.push({ x: at.x, y: at.y, t: 0, life: 2, tick: 0.4, v: pick(3) });
     if (G.grounds.length > 12) G.grounds.shift();
+  }
+  // 賢者法杖・火：三隻火使魔繞著轉，每 0.8 秒各射一顆追蹤球；命中留火區（2 秒），火區結束落一顆小隕石
+  const SAGE = { N: 3, ORBIT: 80, SPIN: 1.6, INT: 0.8, RANGE: 400, LIFE: STAFF.LIFE * 2, DMG: STAFF.DMG, SPLASH: 50, BALL_MAX: 24, ZONE_R: 70, ZONE_LIFE: 2, ZONE_TICK: 0.5, ZONE_MUL: 0.3, ZONE_MAX: 12, MET_WARN: 0.4, MET_R: 60, MET_MUL: 0.6 };
+  function famPos(i) { return pol(G.p, G.t * SAGE.SPIN + (i * TAU) / SAGE.N, SAGE.ORBIT); }
+  function sageFamiliars(w, dt) {
+    if (!w.fam) w.fam = times(SAGE.N, (i) => ({ cd: 0.3 + i * 0.27 }));
+    w.fam.forEach((f, i) => {
+      f.cd -= dt;
+      if (f.cd > 0) return;
+      const at = famPos(i), tg = nearestEnemy(at.x, at.y, SAGE.RANGE);
+      if (!tg || G.famOrbs.length >= SAGE.BALL_MAX) return;
+      f.cd = SAGE.INT;
+      G.famOrbs.push({ x: at.x, y: at.y, a: angTo(at, tg), t: 0, tg, hist: [[at.x, at.y]] });
+      bump('famShot');
+    });
+  }
+  function updateFamOrbs(dt) {
+    for (const o of G.famOrbs) {
+      o.t += dt;
+      if (!o.tg || o.tg.dead) o.tg = nearestEnemy(o.x, o.y, SAGE.RANGE);
+      if (o.tg) o.a += clamp(angDiff(angTo(o, o.tg), o.a), -STAFF.TURN * dt, STAFF.TURN * dt);
+      o.x += Math.cos(o.a) * STAFF.SPEED * dt;
+      o.y += Math.sin(o.a) * STAFF.SPEED * dt;
+      pushHist(o, 8, 4);
+      for (const e of G.enemies) {
+        if (e.dead || Math.hypot(e.x - o.x, e.y - o.y) > STAFF.R + e.r) continue;
+        const at = { x: e.x, y: e.y };
+        hit(e, SAGE.DMG);
+        for (const f of G.enemies) if (!f.dead && f !== e && Math.hypot(f.x - at.x, f.y - at.y) < SAGE.SPLASH + f.r * 0.5) hurt(f, SAGE.DMG * 0.5, { quiet: true });
+        G.fx.push({ kind: 'ring', x: at.x, y: at.y, t: 0, life: 0.4, v: pick(3), rot: rnd() * TAU });
+        G.famZones.push({ x: at.x, y: at.y, t: 0, tick: SAGE.ZONE_TICK, v: pick(3) });
+        if (G.famZones.length > SAGE.ZONE_MAX) G.famZones.shift();
+        bump('famZone');
+        o.done = true;
+        break;
+      }
+      if (o.t > SAGE.LIFE) o.done = true;
+    }
+    G.famOrbs = G.famOrbs.filter((o) => !o.done);
+    for (const z of G.famZones) {
+      z.t += dt;
+      z.tick -= dt;
+      if (z.tick <= 0) {
+        z.tick += SAGE.ZONE_TICK;
+        for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - z.x, e.y - z.y) < SAGE.ZONE_R + e.r * 0.5) hurt(e, SAGE.DMG * SAGE.ZONE_MUL, { quiet: true });
+      }
+      if (z.t >= SAGE.ZONE_LIFE) { z.done = true; G.minis.push({ x: z.x, y: z.y, t: 0, v: pick(3) }); }
+    }
+    G.famZones = G.famZones.filter((z) => !z.done);
+    for (const m of G.minis) {
+      m.t += dt;
+      if (m.t < SAGE.MET_WARN) continue;
+      m.done = true;
+      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - m.x, e.y - m.y) < SAGE.MET_R + e.r * 0.5) hurt(e, SAGE.DMG * SAGE.MET_MUL, { quiet: true });
+      addDecal('starHit', m.x, m.y, { a0: 1, a1: 0.35, settle: 0.5 });
+      G.shake = Math.max(G.shake, 1.5);
+      bump('mini');
+    }
+    G.minis = G.minis.filter((m) => !m.done);
   }
   function updateGrounds(dt) {
     for (const g of G.grounds) {
@@ -1521,6 +1582,7 @@
     updateEnemies(dt);
     if (!G.dead) contactDamage();
     updateOrbs(dt);
+    updateFamOrbs(dt);
     updateStars(dt);
     updateSpiders(dt);
     updateGrounds(dt);
@@ -1689,6 +1751,7 @@
       if (!inView(g.x, g.y, 130)) continue;
       put(SPR.fireG[g.v], g.x, g.y, Math.min(1, g.t / 0.12) * (g.t > g.life - 0.5 ? (g.life - g.t) / 0.5 : 1));
     }
+    for (const z of G.famZones) put(SPR.fireG[z.v], z.x, z.y, Math.min(1, z.t / 0.12) * (z.t > SAGE.ZONE_LIFE - 0.4 ? (SAGE.ZONE_LIFE - z.t) / 0.4 : 1), 0, 0.7);
     for (const w of G.webs) put(SPR.web[w.v], w.x, w.y, Math.min(1, w.t / 0.15) * (w.t > w.life - 0.6 ? (w.life - w.t) / 0.6 : 1), w.rot);
     // 地上：鹿的震盪區、碎冰、火山的三圈、鬼燈的光環
     for (const z of G.zones) put(SPR.stagZone[z.v], z.x, z.y, Math.min(1, z.t / 0.15) * (z.t > HANA.ZONE_LIFE - 0.6 ? (HANA.ZONE_LIFE - z.t) / 0.6 : 1));
@@ -1702,6 +1765,7 @@
       put(SPR.lanAura, p.x, p.y, 0.2);
       for (const f of G.fx) if (f.kind === 'pulse') { const q = f.t / f.life; put(SPR.lanAura, p.x, p.y, 0.95 * (1 - q * q), 0, 0.3 + 0.7 * ease(q / 0.45)); }
     }
+    for (const m of G.minis) put(SPR.warn60[m.v], m.x, m.y, Math.min(1, m.t / 0.08));
     for (const s of G.stars) put(SPR[s.big ? 'warn120' : 'warn60'][s.big ? s.v % 2 : s.v], s.x, s.y, Math.min(1, s.t / 0.08));
     for (const f of G.fx) {
       if (f.kind !== 'death' || !inView(f.x, f.y, 40)) continue;
@@ -1798,6 +1862,13 @@
         put(SPR.star[s.v], c.x, c.y);
       }
     }
+    // 賢者法杖：小隕石、使魔球、使魔
+    for (const m of G.minis) if (m.t > SAGE.MET_WARN - 0.28) { const c = pol(m, FALL, -320 * ((SAGE.MET_WARN - m.t) / 0.28)); put(SPR.star[m.v], c.x, c.y); }
+    for (const o of G.famOrbs) {
+      o.hist.forEach(([x, y], j) => put(SPR.fam, x, y, 0.2 + 0.15 * j, o.a, 0.7));
+      put(SPR.fireOrb, o.x, o.y, null, o.a, 0.85);
+    }
+    if (!G.dead && G.weapon === WI.staff && G.w.fam) for (let i = 0; i < SAGE.N; i++) { const f = famPos(i); put(SPR.fam, f.x, f.y - 6, null, G.t * SAGE.SPIN + (i * TAU) / SAGE.N + Math.PI / 2); }
     // 第二批的投射物：冰刀波、箭與燕、鬼火與蝴蝶的彈、牌、火球
     for (const c of G.crescents) put(SPR.crescent[c.v], c.x, c.y, c.t > FUB.W_LIFE - 0.15 ? (FUB.W_LIFE - c.t) / 0.15 : 1, c.a);
     for (const o of G.arrows) {
