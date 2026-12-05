@@ -17,7 +17,7 @@
   // 總編號＝陣列索引；頁內的順序＝陣列裡同一頁的先後。新武器照 spec §2 的順序插進來
   const PAGES = ['近戰', '遠程'];
   const WEAPONS = [
-    { key: 'axe', id: 'executioner_axe', name: '處刑斧', short: '處刑', tier: 'T3', page: 0 },
+    { key: 'axe', id: 'executioner_verdict', name: '處刑・斷罪', short: '斷罪', tier: 'T4', page: 0 },
     { key: 'fubuki', id: 'fubuki_blade_wind', name: '破碎刀・冰閃', short: '破碎刀', tier: 'T4', page: 0 },
     { key: 'knee', id: 'charlotte_nest', name: '膝丸・蜘蛛切', short: '膝丸', tier: 'T4', page: 0 },
     { key: 'volcano', id: 'fire_volcano_hammer', name: '火山巨人錘', short: '火山', tier: 'T4', page: 0 },
@@ -220,6 +220,17 @@
     S.poisonO = times(3, (v) => mark('markOver', 'poison', 12300 + v * 7));
     S.burnU = times(3, (v) => mark('markUnder', 'burn', 2300 + v * 7));
     S.burnO = times(3, (v) => mark('markOver', 'burn', 2400 + v * 7));
+    // 斷罪：整圈的墨弧，內圈一層淡朱
+    S.whirl = sprite(2 * 215 + 60, 2 * 215 + 60, 245, 245, (g) => {
+      // 內圈用柔邊的圓（K.wash 只有 18 個頂點，半徑一大就看得出稜角）
+      const gr = g.createRadialGradient(0, 0, 10, 0, 0, 112);
+      gr.addColorStop(0, `rgba(${PIGF[0]},0.05)`);
+      gr.addColorStop(0.8, `rgba(${PIGF[0]},0.15)`);
+      gr.addColorStop(1, `rgba(${PIGF[0]},0)`);
+      g.fillStyle = gr;
+      g.beginPath(); g.arc(0, 0, 112, 0, TAU); g.fill();
+      TR.sweep(g, O, 0, TAU * 0.98, 215, 46, 15301);
+    });
     S.bleedU = times(3, (v) => sprite(60, 60, 30, 30, (g) => A.bleedMark(g, E11, true, 15100 + v * 7)));
     S.bleedO = times(3, (v) => sprite(60, 60, 30, 30, (g) => A.bleedMark(g, E11, false, 15200 + v * 7)));
     // 魂：D＝B2 的發光魂；拖尾用同色的光點
@@ -535,31 +546,40 @@
   }
 
   // ============================== 1. 處刑斧（T3）：砸擊，落點留墨滴環；圈裡 25% 以下的被斬殺、斬殺了就免冷卻 ==============================
-  const AXE = { DIST: 135, R: 80, RAISE: 0.24, DROP: 0.07, HOLD: 0.16, REC: 0.22, CD: 0.7, DMG: 49 };
+  const AXE = { DIST: 135, R: 80, RAISE: 0.24, DROP: 0.07, HOLD: 0.16, REC: 0.22, CD: 0.7, DMG: 49, EVERY: 4, WHIRL_R: 215, SPIN: 0.22, HEAL: 0.05, HEAL_CAP: 0.15 };
   function axeRest(right) { return right ? -2.0 : -Math.PI + 2.0; }
   function axeUpdate(w, dt) {
     const p = G.p;
     if (w.phase === 'idle') {
       w.cd -= dt;
-      if (w.cd <= 0 && nearestEnemy(p.x, p.y, AXE.DIST + AXE.R)) {
+      if (w.cd > 0) return;
+      // 每第 4 下、或上一下迴旋斬有斬殺：迴旋斬（看身邊一圈有沒有怪）
+      const whirl = w.chain || (w.count + 1) % AXE.EVERY === 0;
+      if (!nearestEnemy(p.x, p.y, whirl ? AXE.WHIRL_R : AXE.DIST + AXE.R)) return;
+      w.count++;
+      w.isWhirl = whirl; w.chain = false;
+      if (whirl) w.aim = p.face;
+      else {
         let best = -1e9, ba = p.face;
         for (let i = 0; i < 24; i++) {
           const a = (i / 24) * TAU;
           const n = countIn(pol(p, a, AXE.DIST), AXE.R) - Math.abs(angDiff(a, p.face)) * 0.05;
           if (n > best) { best = n; ba = a; }
         }
-        w.aim = ba; w.phase = 'raise'; w.t = 0; w.free = false;
-        w.from = axeRest(Math.cos(p.face) >= 0);
+        w.aim = ba;
       }
+      w.phase = 'raise'; w.t = 0; w.free = false;
+      w.from = axeRest(Math.cos(p.face) >= 0);
       return;
     }
     w.t += dt;
     if (w.phase === 'raise' && w.t >= AXE.RAISE) { w.phase = 'drop'; w.t = 0; }
-    else if (w.phase === 'drop' && w.t >= AXE.DROP) { axeImpact(w); w.phase = 'hold'; w.t = 0; }
+    else if (w.phase === 'drop' && w.t >= (w.isWhirl ? AXE.SPIN : AXE.DROP)) { if (w.isWhirl) whirlImpact(w); else axeImpact(w); w.phase = 'hold'; w.t = 0; }
     else if (w.phase === 'hold' && w.t >= AXE.HOLD) { w.phase = 'rec'; w.t = 0; }
     else if (w.phase === 'rec' && w.t >= AXE.REC) { w.phase = 'idle'; w.cd = w.free ? 0 : AXE.CD; }
   }
   function axeImpact(w) {
+    bump('slam');
     const c = pol(G.p, w.aim, AXE.DIST);
     addDecal('slam', c.x, c.y, { a0: 1 });
     let seals = 0;
@@ -571,6 +591,28 @@
     }
     w.free = seals > 0;
     G.shake = Math.max(G.shake, 5);
+    G.hitstop = Math.max(G.hitstop, 0.05);
+  }
+  // 斷罪迴旋斬：以自己為中心一次結算整圈；外圈 ×2、內圈 ×0.5 但吸血（內圈扣掉的血 ×5%，一次最多 15%）；
+  // 有斬殺下一下也是迴旋斬，但迴旋斬的斬殺不免冷卻
+  function whirlImpact(w) {
+    const p = G.p, R = AXE.WHIRL_R;
+    let drained = 0, execd = false, n = 0;
+    for (const e of G.enemies) {
+      if (e.dead) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d > R + e.r * 0.5) continue;
+      const near = d <= R / 2, before = e.hp, crit = rnd() < 0.2;
+      const killed = hurt(e, AXE.DMG * (near ? 0.5 : 2) * (crit ? 2 : 1), { crit, quiet: n++ % 3 !== 0 });
+      if (near) drained += before - Math.max(0, e.hp);
+      if (!killed && e.hp <= e.maxHp * (e.elite ? 0.1 : 0.25)) { execute(e, angTo(p, e), false); execd = true; }
+    }
+    w.chain = execd; w.free = false;
+    const heal = Math.min(drained * AXE.HEAL, G.maxHp * AXE.HEAL_CAP, G.maxHp - G.hp);
+    if (heal > 0) { G.hp += heal; G.fx.push({ kind: 'heal', t: 0, life: 0.6 }); }
+    G.fx.push({ kind: 'whirl', x: p.x, y: p.y, rot: w.aim, t: 0, life: 0.45 });
+    bump('whirl');
+    G.shake = Math.max(G.shake, 6);
     G.hitstop = Math.max(G.hitstop, 0.05);
   }
   function execute(e, aim, seal) {
@@ -1557,8 +1599,8 @@
     let hand, fn;
     if (G.weapon === WI.axe) {
       let a;
-      if (w.phase === 'raise') a = lerpAng(w.from, w.aim - 1.75, ease(w.t / AXE.RAISE));
-      else if (w.phase === 'drop') a = w.aim - 1.75 * (1 - w.t / AXE.DROP);
+      if (w.phase === 'raise') a = lerpAng(w.from, w.isWhirl ? w.aim : w.aim - 1.75, ease(w.t / AXE.RAISE));
+      else if (w.phase === 'drop') a = w.isWhirl ? w.aim + TAU * ease(w.t / AXE.SPIN) : w.aim - 1.75 * (1 - w.t / AXE.DROP);
       else if (w.phase === 'hold') a = w.aim;
       else if (w.phase === 'rec') a = lerpAng(w.aim, axeRest(right), ease(w.t / AXE.REC));
       else a = axeRest(right);
@@ -1653,6 +1695,7 @@
     for (const f of G.fx) {
       const q = f.t / f.life;
       if (f.kind === 'shatter') put(SPR.iceBurst[f.v], f.x, f.y, q < 0.4 ? 1 : 1 - (q - 0.4) / 0.6, f.rot, 0.55 + 0.45 * ease(f.t / 0.14));
+      else if (f.kind === 'whirl') put(SPR.whirl, f.x, f.y, q < 0.3 ? 1 : 1 - (q - 0.3) / 0.7, f.rot, 0.85 + 0.15 * ease(f.t / 0.12));
       else if (f.kind === 'vring') put(SPR.vring[f.i], f.x, f.y, q < 0.3 ? 1 : 1 - (q - 0.3) / 0.7, f.rot, 0.8 + 0.2 * ease(f.t / 0.16));
     }
     if (G.weapon === WI.lantern && !G.dead) {
