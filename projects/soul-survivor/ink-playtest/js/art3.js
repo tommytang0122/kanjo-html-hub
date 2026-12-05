@@ -110,4 +110,27 @@
       stroke(ctx, arcPts(c.x + sway, y, rx, rx * 0.32, ph, ph + Math.PI * 1.3, 24, 0.03, U.rng(seed + k)), { w: 3.4 + k * 0.35, a: 0.62, ti: 0.3, to: 0.3, dry: 0.65, seed: seed + 10 + k, bristles: 5, body: 0.35 });
     }
   };
+
+  // ---- 鼓神的木槌：木柄＋圓頭 ----
+  ART.mallet = function (ctx, hand, a, seed) {
+    const P = along(hand, a);
+    stroke(ctx, [P(-4), P(30)], { w: 3.4, a: 0.95, ti: 0.05, to: 0.05, dry: 0.4, seed, bristles: 3 });
+    wash(ctx, ...P(36), 7.5, { col: INKC, a: 0.9, center: 0.7, seed: seed + 1, rim: INKC, rimA: 0.9 });
+    wash(ctx, ...P(34, -2.5), 2.2, { col: PAPERW, a: 0.8, seed: seed + 2 });
+  };
+  // ---- 巴紋：已疊＝濃墨的勾玉，沒疊＝淡圈 ----
+  ART.tomoe = function (ctx, x, y, r, on, seed) {
+    if (!on) { stroke(ctx, arcPts(x, y, r * 0.85, r * 0.85, 0, TAU * 0.95, 16, 0.04, U.rng(seed)), { w: 1.8, a: 0.6, ti: 0.1, to: 0.1, dry: 0.2, seed: seed + 1, bristles: 2 }); return; }
+    wash(ctx, x, y, r * 0.85, { col: INKC, a: 0.92, center: 0.8, seed: seed + 2 });
+    stroke(ctx, [[x + r * 0.7, y], [x + r * 0.9, y + r * 0.8], [x + r * 0.1, y + r * 1.5]], { w: r * 0.9, a: 0.9, ti: 0.1, to: 0.9, dry: 0.3, seed: seed + 3, bristles: 3 });
+  };
+  // ---- 音波：一圈乾墨，裡面一圈短的雷黃 ----
+  ART.soundRing = function (ctx, c, R, seed) {
+    const r = U.rng(seed);
+    stroke(ctx, arcPts(c.x, c.y, R, R, -1.5, -1.5 + TAU * 0.96, 90, 0.02, r), { w: 14, a: 0.7, ti: 0.05, to: 0.3, dry: 0.55, seed: seed + 1, bristles: 12, body: 0.4 });
+    for (let k = 0; k < 3; k++) {
+      const a0 = (k / 3) * TAU + r();
+      stroke(ctx, arcPts(c.x, c.y, R - 12, R - 12, a0, a0 + 1.1, 20, 0.02, r), { w: 4, a: 0.9, col: YEL, ti: 0.2, to: 0.2, dry: 0.3, seed: seed + 5 + k, bristles: 3 });
+    }
+  };
 })();

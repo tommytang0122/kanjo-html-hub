@@ -21,6 +21,7 @@
     { key: 'fubuki', id: 'fubuki_blade_wind', name: '破碎刀・冰閃', short: '破碎刀', tier: 'T4', page: 0 },
     { key: 'knee', id: 'charlotte_nest', name: '膝丸・蜘蛛切', short: '膝丸', tier: 'T4', page: 0 },
     { key: 'spear', id: 'tonbokiri_musou', name: '蜻蛉切・無雙', short: '蜻蛉切', tier: 'T4', page: 0 },
+    { key: 'drum', id: 'drum_thunder', name: '鼓神・雷鳴', short: '鼓神', tier: 'T4', page: 0 },
     { key: 'volcano', id: 'fire_volcano_hammer', name: '火山巨人錘', short: '火山', tier: 'T4', page: 0 },
     { key: 'staff', id: 'sage_staff', name: '賢者法杖・火', short: '賢者', tier: 'T4', page: 1 },
     { key: 'meteor', id: 'meteor_skyfall', name: '流星・天墜', short: '流星', tier: 'T4', page: 1 },
@@ -334,13 +335,17 @@
     S.wburst = times(3, (v) => sprite(170, 170, 85, 85, (g) => A.windBurst(g, O, 70, 15900 + v * 13)));
     S.tornado = times(4, (f) => sprite(110, 120, 55, 100, (g) => A.tornado(g, O, f, 15950)));
     S.thrust = times(2, (v) => sprite(250, 40, 10, 20, (g) => A.thrust(g, 220, 15810 + v * 7)));
+    // 鼓神：砸點的墨滴環（R55）、音波（半徑 220，畫的時候依半徑縮）、巴紋（沒疊／已疊）
+    S.drumHit = times(3, (v) => splashSpr(55, 16000 + v * 31));
+    S.sound = times(2, (v) => sprite(480, 480, 240, 240, (g) => A.soundRing(g, O, 220, 16100 + v * 9)));
+    S.tomoe = [0, 1].map((on) => sprite(26, 30, 13, 12, (g) => A.tomoe(g, 0, 0, 6, !!on, 16200 + on)));
     SPR = S;
     STATS.bake = performance.now() - t0;
   }
 
   // ============================== 狀態 ==============================
   // 各武器自己的場上物件：換武器、重來時清掉
-  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls', 'famOrbs', 'famZones', 'minis', 'mounts', 'hammers', 'pillars', 'winds', 'tornados'];
+  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls', 'famOrbs', 'famZones', 'minis', 'mounts', 'hammers', 'pillars', 'winds', 'tornados', 'sound'];
   let G = null;
   function newGame() {
     const weapon = G ? G.weapon : clamp(+(QS.get('w') || 0) | 0, 0, WEAPONS.length - 1);
@@ -357,7 +362,7 @@
     inkChunks.clear();
     updateButtons();
   }
-  function newWeaponState() { return { phase: 'idle', t: 0, cd: 0.3, aim: G ? G.p.face : 0, volley: 0, spin: 0, dir: 1, count: 0, extra: 0, glow: 0, boarT: 0, round: [], showT: 0, throws: 0 }; }
+  function newWeaponState() { return { phase: 'idle', t: 0, cd: 0.3, aim: G ? G.p.face : 0, volley: 0, spin: 0, dir: 1, count: 0, extra: 0, glow: 0, boarT: 0, round: [], showT: 0, throws: 0, beat: 0, beatT: 0 }; }
   function setWeapon(i) {
     if (!G || i < 0 || i >= WEAPONS.length) return;
     uiPage = WEAPONS[i].page;
@@ -1644,6 +1649,64 @@
     if (any) bump('stagCall');
   }
 
+  // ============================== 鼓神・雷鳴（T4）：雙槌砸左右兩個落點（±30°，兩圈共用命中名單）；每砸疊一層節奏（最多 5、每層出手 +10%、3 秒沒砸全掉）；
+  // 砸之前已經滿層的那一砸從身上放 3 圈音波（30→220、間隔 0.15 秒、×0.5、麻痺 0.4） ==============================
+  const DRUM = { DIST: 90, ANG: 0.5236, R: 55, TRIGGER: 150, RAISE: 0.12, DROP: 0.06, REC: 0.12, CD: 0.55, DMG: 50, MUL: 0.8, MAX: 5, DECAY: 3, SPEED: 0.1, W_FROM: 30, W_TO: 220, W_TIME: 0.35, W_GAP: 0.15, W_MUL: 0.5, W_SHOCK: 0.4, W_MAX: 12 };
+  function drumUpdate(w, dt) {
+    const p = G.p;
+    w.beatT += dt;
+    if (w.beatT >= DRUM.DECAY) w.beat = 0;
+    if (w.phase === 'idle') {
+      w.cd -= dt * (1 + DRUM.SPEED * w.beat);
+      if (w.cd > 0 || !nearestEnemy(p.x, p.y, DRUM.TRIGGER)) return;
+      w.aim = bestAim(DRUM.DIST + DRUM.R, 0.9, p.face);
+      w.phase = 'raise'; w.t = 0;
+      return;
+    }
+    w.t += dt;
+    if (w.phase === 'raise' && w.t >= DRUM.RAISE) { w.phase = 'drop'; w.t = 0; }
+    else if (w.phase === 'drop' && w.t >= DRUM.DROP) { drumImpact(w); w.phase = 'rec'; w.t = 0; }
+    else if (w.phase === 'rec' && w.t >= DRUM.REC) { w.phase = 'idle'; w.cd = DRUM.CD; }
+  }
+  function drumImpact(w) {
+    const p = G.p, hitSet = new Set();
+    let n = 0;
+    for (const s of [-1, 1]) {
+      const c = pol(p, w.aim + s * DRUM.ANG, DRUM.DIST);
+      addDecal('drumHit', c.x, c.y, { a0: 0.75, a1: 0.3, settle: 0.4 });
+      for (const e of G.enemies) {
+        if (e.dead || Math.hypot(e.x - c.x, e.y - c.y) > DRUM.R + e.r * 0.5) continue;
+        if (hitSet.has(e.id)) { bump('drumOverlap'); continue; }
+        hitSet.add(e.id);
+        hit(e, DRUM.DMG * DRUM.MUL, { quiet: n++ % 3 !== 0 });
+      }
+    }
+    if (w.beat >= DRUM.MAX) {
+      for (let i = 0; i < 3; i++) {
+        if (G.sound.length >= DRUM.W_MAX) G.sound.shift();
+        G.sound.push({ x: p.x, y: p.y, delay: i * DRUM.W_GAP, t: 0, hit: new Set(), v: pick(2) });
+      }
+      bump('soundWave');
+    }
+    w.beat = Math.min(DRUM.MAX, w.beat + 1); w.beatT = 0;
+    G.shake = Math.max(G.shake, 2.5);
+    bump('drumSlam');
+  }
+  function updateSound(dt) {
+    for (const s of G.sound) {
+      if (s.delay > 0) { s.delay -= dt; continue; }
+      s.t += dt;
+      const r = DRUM.W_FROM + (DRUM.W_TO - DRUM.W_FROM) * Math.min(1, s.t / DRUM.W_TIME);
+      for (const e of G.enemies) {
+        if (e.dead || s.hit.has(e.id) || Math.hypot(e.x - s.x, e.y - s.y) > r + e.r) continue;
+        s.hit.add(e.id);
+        if (!hurt(e, DRUM.DMG * DRUM.W_MUL, { quiet: s.hit.size % 4 !== 1 })) shock(e, DRUM.W_SHOCK);
+      }
+      if (s.t >= DRUM.W_TIME) s.done = true;
+    }
+    G.sound = G.sound.filter((s) => !s.done);
+  }
+
   // ============================== 主角受傷、倒下、衝刺 ==============================
   function contactDamage() {
     if (G.invuln > 0 || GOD) return;
@@ -1728,9 +1791,9 @@
     const l = Math.hypot(x, y);
     return l > 1 ? { x: x / l, y: y / l } : l < 0.12 ? { x: 0, y: 0 } : { x, y };
   }
-  const UPDATE = { axe: axeUpdate, staff: staffUpdate, knee: kneeUpdate, meteor: meteorUpdate, fubuki: fubukiUpdate, bow: bowUpdate, lantern: lanternUpdate, hana: hanaUpdate, volcano: volUpdate, mjolnir: mjUpdate, spear: spearUpdate, fujin: fujinUpdate };
+  const UPDATE = { axe: axeUpdate, staff: staffUpdate, knee: kneeUpdate, meteor: meteorUpdate, fubuki: fubukiUpdate, bow: bowUpdate, lantern: lanternUpdate, hana: hanaUpdate, volcano: volUpdate, mjolnir: mjUpdate, spear: spearUpdate, fujin: fujinUpdate, drum: drumUpdate };
   // 出手中臉朝出手的方向：膝丸只看揮的那一下，這些是 phase 不是 idle 就算
-  const BUSY = new Set(['axe', 'fubuki', 'bow', 'volcano', 'spear', 'fujin']);
+  const BUSY = new Set(['axe', 'fubuki', 'bow', 'volcano', 'spear', 'fujin', 'drum']);
   function busy() {
     const w = G.w, key = curKey();
     if (key === 'knee') return w.phase === 'swing';
@@ -1843,6 +1906,7 @@
     updateWaves(dt);
     updateShocks(dt);
     updateHammers(dt);
+    updateSound(dt);
     updateSouls(dt);
     for (const f of G.fx) f.t += dt;
     G.fx = G.fx.filter((f) => f.t < f.life);
@@ -1970,6 +2034,18 @@
       const push = w.phase === 'thrust' ? 16 * ease(w.t / SPEAR.THRUST) : w.phase === 'rec' ? 16 * (1 - ease(w.t / SPEAR.REC)) : 0;
       hand = pol(p, a, 12 + push);
       fn = () => A.spear(ctx, hand, a);
+    } else if (G.weapon === WI.drum) {
+      // 兩手各一根，舉起往後、砸下到落點方向
+      const lift = w.phase === 'raise' ? ease(w.t / DRUM.RAISE) : w.phase === 'drop' ? 1 - w.t / DRUM.DROP : 0;
+      const base = w.phase === 'idle' ? p.face : w.aim;
+      const a1 = base - DRUM.ANG - lift * 1.4, a2 = base + DRUM.ANG + lift * 1.4;
+      hand = pol(p, a1, 14);
+      const h2 = pol(p, a2, 13);
+      fn = () => {
+        K.stroke(ctx, [[p.x - 2, p.y - 2], [(p.x + h2.x) / 2, (p.y + h2.y) / 2 + 1], [h2.x, h2.y]], { w: 3.2, a: 0.95, ti: 0.1, to: 0.2, dry: 0.2, seed: 16300 + A.seedOff, bristles: 3 });
+        A.mallet(ctx, hand, a1, 16310);
+        A.mallet(ctx, h2, a2, 16320);
+      };
     }
     A.hero(ctx, p, hand, fn, p.step, false);
   }
@@ -2036,6 +2112,8 @@
       put(SPR.mount[m.v], m.x + (m.puff > 0 ? Math.sin(m.t * 60) * 1.5 : 0), m.y, al);
       if (m.puff > 0) put(SPR.smoke, m.x, m.y - 18 - (0.35 - m.puff) * 50, (m.puff / 0.35) * al, 0, 1 + (0.35 - m.puff) * 1.5);
     }
+    // 鼓神的音波
+    for (const s of G.sound) if (s.delay <= 0) { const q = Math.min(1, s.t / DRUM.W_TIME); put(SPR.sound[s.v], s.x, s.y, 0.9 * (1 - q * q), 0, (DRUM.W_FROM + (DRUM.W_TO - DRUM.W_FROM) * q) / DRUM.W_TO); }
     for (const f of G.fx) {
       if (f.kind !== 'death' || !inView(f.x, f.y, 40)) continue;
       const q = f.t / f.life;
@@ -2212,6 +2290,8 @@
       drawHero();
       ctx.globalAlpha = 1;
     }
+    // 鼓神：頭上 5 顆巴紋（已疊的層數是濃墨）
+    if (!G.dead && G.weapon === WI.drum) for (let i = 0; i < DRUM.MAX; i++) put(SPR.tomoe[i < G.w.beat ? 1 : 0], p.x + (i - 2) * 15, p.y - 58);
     // 花札：這一輪抽到的牌在頭上翻開
     if (!G.dead && G.weapon === WI.hana && w.round.length) {
       const fade = w.showT > 0 ? Math.min(1, w.showT / 0.4) : 1;
