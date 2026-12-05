@@ -39,4 +39,19 @@
     tr.sweep(ctx, { x: 0, y: 0 }, 0, TAU * 0.97, R, w, seed);
     stroke(ctx, arcPts(0, 0, R - w * 0.55, R - w * 0.55, 0.2, 0.2 + TAU * 0.9, 120, 0.01, U.rng(seed + 9)), { w: 2.6, a: 0.9, col: PAPERW, ti: 0.3, to: 0.05, dry: 0.3, seed: seed + 10, bristles: 2, body: 1 });
   };
+
+  // ---- 小火山：矮的墨色山丘，火口點朱 ----
+  ART.volcano = function (ctx, c, seed) {
+    wash(ctx, c.x, c.y + 4, 22, { col: INKC, a: 0.3, sx: 1.5, sy: 0.55, center: 0.5, seed, rough: 0.25, rim: INKC, rimA: 0.35 });
+    fill(ctx, [[c.x - 30, c.y + 10], [c.x - 9, c.y - 14], [c.x + 9, c.y - 14], [c.x + 30, c.y + 10]], INKC, 0.55);
+    stroke(ctx, [[c.x - 31, c.y + 10], [c.x - 18, c.y - 3], [c.x - 9, c.y - 14]], { w: 4.6, a: 0.9, ti: 0.1, to: 0.2, dry: 0.5, seed: seed + 1, bristles: 5 });
+    stroke(ctx, [[c.x + 9, c.y - 14], [c.x + 18, c.y - 3], [c.x + 31, c.y + 10]], { w: 4.2, a: 0.85, ti: 0.2, to: 0.1, dry: 0.5, seed: seed + 2, bristles: 5 });
+    wash(ctx, c.x, c.y - 14, 8, { col: RED, a: 0.95, sx: 1.3, sy: 0.45, seed: seed + 3, rim: '150,30,20', rimA: 0.6 });
+    const r = U.rng(seed + 4);
+    for (let k = 0; k < 3; k++) stroke(ctx, [[c.x + (r() - 0.5) * 10, c.y - 12], [c.x + (r() - 0.5) * 14, c.y + 2 + r() * 6]], { w: 2.2, a: 0.7, col: RED, ti: 0.2, to: 0.6, dry: 0.4, seed: seed + 5 + k, bristles: 2 });
+  };
+  // ---- 噴發的煙：三團淡墨 ----
+  ART.smoke = function (ctx, c, seed) {
+    [[0, 0, 12], [-9, -10, 9], [8, -16, 10]].forEach(([dx, dy, r], i) => wash(ctx, c.x + dx, c.y + dy, r, { col: INKC, a: 0.32, center: 0.45, seed: seed + i, rough: 0.35, rim: INKC, rimA: 0.2 }));
+  };
 })();

@@ -320,13 +320,16 @@
     S.vring = [120, 200, 300].map((R, i) => sprite(2 * R + 30, 2 * R + 30, R + 15, R + 15, (g) => TR.area(g, O, R, 'fire', 11400 + i * 17, { ringOnly: true, motes: 0 })));
     S.fam = sprite(30, 30, 15, 15, (g) => TR.orb(g, O, { x: 1, y: 0 }, 'fire', 6, 15400));
     S.fireOrb = sprite(42, 30, 28, 15, (g) => TR.orb(g, O, { x: 1, y: 0 }, 'fire', 8, 11550));
+    // 火山：小火山、噴發的煙
+    S.mount = times(2, (v) => sprite(80, 60, 40, 34, (g) => A.volcano(g, O, 15600 + v * 11)));
+    S.smoke = sprite(50, 50, 25, 32, (g) => A.smoke(g, O, 15650));
     SPR = S;
     STATS.bake = performance.now() - t0;
   }
 
   // ============================== 狀態 ==============================
   // 各武器自己的場上物件：換武器、重來時清掉
-  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls', 'famOrbs', 'famZones', 'minis'];
+  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls', 'famOrbs', 'famZones', 'minis', 'mounts'];
   let G = null;
   function newGame() {
     const weapon = G ? G.weapon : clamp(+(QS.get('w') || 0) | 0, 0, WEAPONS.length - 1);
@@ -894,7 +897,7 @@
     G.webs = G.webs.filter((w) => w.t < w.life);
   }
 
-  // ============================== 4. 流星錘・天墜（T4）：每次出手在身邊 200 內落 12 顆星（預告 0.35–0.6 秒）；每 4 輪一顆大流星 ==============================
+  // ============================== 4. 流星・天墜（T4）：每次出手在身邊 200 內落 12 顆星（預告 0.35–0.6 秒）；每 4 輪一顆大流星（落在身邊 100 內） ==============================
   const MET = { CD: 1.45, N: 12, SPREAD: 200, R: 60, WARN0: 0.35, WARN1: 0.6, DMG: 86, MAXHIT: 3, EVERY: 4, BIG_R: 120, BIG_WARN: 0.8, BIG_DMG: 183 };
   function meteorUpdate(w, dt) {
     const p = G.p;
@@ -911,14 +914,11 @@
     }
     pts.forEach((c, i) => G.stars.push({ x: c.x, y: c.y, t: 0, warn: MET.WARN0 + (MET.WARN1 - MET.WARN0) * (i / (MET.N - 1)), v: pick(3), big: false, vol }));
     if (w.volley % MET.EVERY === 0) {
-      let best = null, bn = -1;
-      for (const e of G.enemies) {
-        if (e.dead || dist(e, p) > 320) continue;
-        const n = countIn(e, 110);
-        if (n > bn) { bn = n; best = e; }
-      }
-      const c = best ? { x: best.x, y: best.y } : pol(p, rnd() * TAU, 175);
+      // 大流星落在玩家身邊 100 內（遊戲：R 的一半）
+      const d = Math.sqrt(rnd()) * 100, c = pol(p, rnd() * TAU, d);
+      G.stat.bigFar = Math.max(G.stat.bigFar || 0, d);
       G.stars.push({ x: c.x, y: c.y, t: 0, warn: MET.BIG_WARN, v: 0, big: true, vol });
+      bump('bigMeteor');
     }
   }
   function updateStars(dt) {
@@ -1332,8 +1332,8 @@
   }
 
   // ============================== 0. 火山巨人錘（T4）：長柄巨錘砸在前方 160，依序炸開三圈震波
-  // （半徑 120 → 200 → 300，間隔 0.4 秒，×1.5／×1.0／×0.6、點燃）；震波打死的怪各噴 3 顆火球，飛 180 落地炸半徑 60 ==============================
-  const VOL = { OFF: 160, RAISE: 0.36, DROP: 0.08, HOLD: 0.2, REC: 0.3, CD: 0.9, DMG: 60, RADII: [120, 200, 300], MULS: [1.5, 1.0, 0.6], TIMES: [0, 0.4, 0.8], BALL_SPEED: 300, BALL_LIFE: 0.6, BLAST_R: 60, BLAST_DMG: 18, BURN: 2.5, MAX_BALLS: 24, TRIGGER: 320 };
+  // （半徑 120 → 200 → 300，間隔 0.4 秒，×1.3／×0.9／×0.5、點燃）；震波打死怪留小火山，第 2、4、6 秒各噴 3 顆火球，撞怪或飛完炸半徑 60 ==============================
+  const VOL = { OFF: 160, RAISE: 0.36, DROP: 0.08, HOLD: 0.2, REC: 0.3, CD: 0.9, DMG: 60, RADII: [120, 200, 300], MULS: [1.3, 0.9, 0.5], TIMES: [0, 0.4, 0.8], BALL_SPEED: 300, BALL_LIFE: 0.6, BLAST_R: 60, BLAST_DMG: 18, BURN: 2.5, MAX_BALLS: 24, TRIGGER: 320, MT_MAX: 3, MT_LIFE: 6, MT_AT: [2, 4, 6], MT_BALLS: 3, MT_CD: 0.25, BALL_DMG: 24, BALL_R: 8 };
   function volRest(right) { return right ? -2.25 : -Math.PI + 2.25; }
   function volUpdate(w, dt) {
     const p = G.p;
@@ -1372,23 +1372,45 @@
       for (const e of G.enemies) {
         if (e.dead || Math.hypot(e.x - s.x, e.y - s.y) > R + e.r * 0.5) continue;
         e.burnT = Math.max(e.burnT, VOL.BURN);
-        if (hit(e, VOL.DMG * VOL.MULS[i], { quiet: n++ % 3 !== 0 })) {
-          for (let k = 0; k < 3 && G.balls.length < VOL.MAX_BALLS; k++) G.balls.push({ x: e.x, y: e.y, a: rnd() * TAU, t: 0, hist: [[e.x, e.y]], seed: pick(999) });
-        }
+        if (hit(e, VOL.DMG * VOL.MULS[i], { quiet: n++ % 3 !== 0 })) spawnMount(e);
       }
       if (i) G.shake = Math.max(G.shake, 3);
     }
     if (s.next >= 3) s.done = true;
   }
+  // 小火山：最多 3 座、6 秒，第 2、4、6 秒各噴 3 顆火球；滿了擠掉最舊的（不噴）
+  function spawnMount(e) {
+    const w = G.w;
+    if (G.t < (w.mtCd || 0)) return;
+    w.mtCd = G.t + VOL.MT_CD;
+    if (G.mounts.length >= VOL.MT_MAX) G.mounts.shift();
+    G.mounts.push({ x: e.x, y: e.y, t: 0, next: 0, puff: 0, v: pick(2) });
+    G.stat.mountMax = Math.max(G.stat.mountMax || 0, G.mounts.length);
+    bump('mount');
+  }
   function updateShocks(dt) {
     for (const s of G.shocks) { s.t += dt; fireShocks(s); }
     G.shocks = G.shocks.filter((s) => !s.done);
+    for (const m of G.mounts) {
+      m.t += dt;
+      if (m.puff > 0) m.puff -= dt;
+      while (m.next < 3 && m.t >= VOL.MT_AT[m.next]) {
+        m.next++; m.puff = 0.35; bump('erupt');
+        for (let k = 0; k < VOL.MT_BALLS && G.balls.length < VOL.MAX_BALLS; k++) G.balls.push({ x: m.x, y: m.y - 14, a: rnd() * TAU, t: 0, hist: [[m.x, m.y - 14]], seed: pick(999) });
+      }
+      if (m.t >= VOL.MT_LIFE) m.done = true;
+    }
+    G.mounts = G.mounts.filter((m) => !m.done);
     for (const b of G.balls) {
       b.t += dt;
       b.x += Math.cos(b.a) * VOL.BALL_SPEED * dt;
       b.y += Math.sin(b.a) * VOL.BALL_SPEED * dt;
       pushHist(b, 7, 4);
-      if (b.t < VOL.BALL_LIFE) continue;
+      // 打到第一隻就扣 ×0.4 並消失；撞到或飛完都在原地炸一圈
+      let struck = null;
+      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < VOL.BALL_R + e.r) { struck = e; break; }
+      if (struck) { struck.burnT = Math.max(struck.burnT, VOL.BURN); hurt(struck, VOL.BALL_DMG, {}); bump('ballHit'); }
+      if (!struck && b.t < VOL.BALL_LIFE) continue;
       b.done = true;
       G.fx.push({ kind: 'fring', x: b.x, y: b.y, t: 0, life: 0.4, v: pick(3), rot: rnd() * TAU });
       for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < VOL.BLAST_R + e.r * 0.5) { e.burnT = Math.max(e.burnT, VOL.BURN); hurt(e, VOL.BLAST_DMG, { quiet: true }); }
@@ -1764,6 +1786,11 @@
     }
     for (const m of G.minis) put(SPR.warn60[m.v], m.x, m.y, Math.min(1, m.t / 0.08));
     for (const s of G.stars) put(SPR[s.big ? 'warn120' : 'warn60'][s.big ? s.v % 2 : s.v], s.x, s.y, Math.min(1, s.t / 0.08));
+    for (const m of G.mounts) {
+      const al = Math.min(1, m.t / 0.2) * (m.t > VOL.MT_LIFE - 0.5 ? (VOL.MT_LIFE - m.t) / 0.5 : 1);
+      put(SPR.mount[m.v], m.x + (m.puff > 0 ? Math.sin(m.t * 60) * 1.5 : 0), m.y, al);
+      if (m.puff > 0) put(SPR.smoke, m.x, m.y - 18 - (0.35 - m.puff) * 50, (m.puff / 0.35) * al, 0, 1 + (0.35 - m.puff) * 1.5);
+    }
     for (const f of G.fx) {
       if (f.kind !== 'death' || !inView(f.x, f.y, 40)) continue;
       const q = f.t / f.life;
