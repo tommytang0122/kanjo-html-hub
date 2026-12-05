@@ -1528,8 +1528,8 @@
   }
 
   // ============================== 0. 火山巨人錘（T4）：長柄巨錘砸在前方 160，依序炸開三圈震波
-  // （半徑 120 → 200 → 300，間隔 0.4 秒，×1.3／×0.9／×0.5、點燃）；震波打死怪留小火山，第 2、4、6 秒各噴 3 顆火球，撞怪或飛完炸半徑 60 ==============================
-  const VOL = { OFF: 160, RAISE: 0.36, DROP: 0.08, HOLD: 0.2, REC: 0.3, CD: 0.9, DMG: 60, RADII: [120, 200, 300], MULS: [1.3, 0.9, 0.5], TIMES: [0, 0.4, 0.8], BALL_SPEED: 300, BALL_LIFE: 0.6, BLAST_R: 60, BLAST_DMG: 18, BURN: 2.5, MAX_BALLS: 24, TRIGGER: 320, MT_MAX: 3, MT_LIFE: 6, MT_AT: [2, 4, 6], MT_BALLS: 3, MT_CD: 0.25, BALL_DMG: 24, BALL_R: 8 };
+  // （半徑 120 → 200 → 300，間隔 0.4 秒，×1.3／×0.9／×0.5、點燃）；每敲一下在落點留一座小火山，第 2、4、6 秒各噴 3 顆火球，撞怪或飛完炸半徑 60 ==============================
+  const VOL = { OFF: 160, RAISE: 0.36, DROP: 0.08, HOLD: 0.2, REC: 0.3, CD: 0.9, DMG: 60, RADII: [120, 200, 300], MULS: [1.3, 0.9, 0.5], TIMES: [0, 0.4, 0.8], BALL_SPEED: 300, BALL_LIFE: 0.6, BLAST_R: 60, BLAST_DMG: 18, BURN: 2.5, MAX_BALLS: 24, TRIGGER: 320, MT_MAX: 3, MT_LIFE: 6, MT_AT: [2, 4, 6], MT_BALLS: 3, BALL_DMG: 24, BALL_R: 8 };
   function volRest(right) { return right ? -2.25 : -Math.PI + 2.25; }
   function volUpdate(w, dt) {
     const p = G.p;
@@ -1554,6 +1554,8 @@
       addDecal('big', c.x, c.y, { a0: 0.95, a1: 0.3, settle: 0.7 });
       G.shocks.push({ x: c.x, y: c.y, t: 0, next: 0 });
       fireShocks(G.shocks[G.shocks.length - 1]);
+      spawnMount(c);
+      bump('volSlam');
       G.shake = Math.max(G.shake, 7);
       G.hitstop = Math.max(G.hitstop, 0.06);
       w.phase = 'hold'; w.t = 0;
@@ -1568,19 +1570,17 @@
       for (const e of G.enemies) {
         if (e.dead || Math.hypot(e.x - s.x, e.y - s.y) > R + e.r * 0.5) continue;
         e.burnT = Math.max(e.burnT, VOL.BURN);
-        if (hit(e, VOL.DMG * VOL.MULS[i], { quiet: n++ % 3 !== 0 })) spawnMount(e);
+        hit(e, VOL.DMG * VOL.MULS[i], { quiet: n++ % 3 !== 0 });
       }
       if (i) G.shake = Math.max(G.shake, 3);
     }
     if (s.next >= 3) s.done = true;
   }
-  // 小火山：最多 3 座、6 秒，第 2、4、6 秒各噴 3 顆火球；滿了擠掉最舊的（不噴）
-  function spawnMount(e) {
-    const w = G.w;
-    if (G.t < (w.mtCd || 0)) return;
-    w.mtCd = G.t + VOL.MT_CD;
+  // 小火山：每敲一下在落點留一座；最多 3 座、6 秒，第 2、4、6 秒各噴 3 顆火球；滿了擠掉最舊的（不噴）
+  // （打一輪約 1.84 秒，所以每座大約活 5.5 秒、噴到第 2、4 秒兩次）
+  function spawnMount(c) {
     if (G.mounts.length >= VOL.MT_MAX) G.mounts.shift();
-    G.mounts.push({ x: e.x, y: e.y, t: 0, next: 0, puff: 0, v: pick(2) });
+    G.mounts.push({ x: c.x, y: c.y, t: 0, next: 0, puff: 0, v: pick(2) });
     G.stat.mountMax = Math.max(G.stat.mountMax || 0, G.mounts.length);
     bump('mount');
   }
@@ -2537,45 +2537,6 @@
     if (hv > 0.01) put(SPR.hurtVig, 0, 0, Math.min(1, hv));
     drawHud();
   }
-  // 有滑鼠＝大概有鍵盤，才列 1–8 與 T（matchMedia 開場查一次就好）
-  const FINE = !!(window.matchMedia && window.matchMedia('(pointer: fine)').matches);
-  function drawPageList(x0, y0) {
-    const MAXW = 470, LH = 22, PADX = 10, PADY = 6;
-    const label = `【${PAGES[uiPage]}】`;
-    ctx.font = `400 18px ${K.BRUSH_FONT}`;
-    const lw = ctx.measureText(label).width;
-    // 先排版（量字寬、折行），再畫底與字
-    const items = [];
-    if (FINE) {
-      ctx.font = `400 15px ${K.BRUSH_FONT}`;
-      let slot = 0, x = lw + 8, row = 0;
-      const place = (text, a) => {
-        const w = ctx.measureText(text).width;
-        if (x + w > MAXW && x > lw + 8) { row++; x = lw + 8; }
-        items.push({ text, x, row, a });
-        x += w + 12;
-      };
-      const here = WEAPONS[G.weapon].page === uiPage;
-      WEAPONS.forEach((w, i) => { if (w.page === uiPage) place(`${++slot} ${w.short}`, here && i === G.weapon ? 0.92 : 0.45); });
-      place(`T → ${PAGES[1 - uiPage]}`, 0.6);
-    }
-    const rows = items.length ? items[items.length - 1].row + 1 : 1;
-    const right = items.length ? Math.max(...items.map((it) => it.x + ctx.measureText(it.text).width)) : lw;
-    ctx.fillStyle = 'rgba(240,231,208,0.78)';
-    ctx.beginPath();
-    ctx.roundRect(x0 - PADX, y0 - PADY, right + PADX * 2, rows * LH + PADY * 2 - 4, 8);
-    ctx.fill();
-    ctx.textBaseline = 'middle';
-    ctx.font = `400 18px ${K.BRUSH_FONT}`;
-    ctx.fillStyle = `rgba(${INKC},0.9)`;
-    ctx.fillText(label, x0, y0 + LH / 2 - 2);
-    ctx.font = `400 15px ${K.BRUSH_FONT}`;
-    for (const it of items) {
-      ctx.fillStyle = `rgba(${INKC},${it.a})`;
-      ctx.fillText(it.text, x0 + it.x, y0 + it.row * LH + LH / 2 - 2);
-    }
-    ctx.textBaseline = 'alphabetic';
-  }
   function drawHud() {
     put(SPR.hud, 0, 0);
     const H0 = U.HUD;
@@ -2626,8 +2587,6 @@
     ctx.fillStyle = `rgba(${INKC},${ready ? 0.85 : 0.3})`;
     ctx.fillText('衝刺', dx, 78);
     if (!ready) ctx.fillRect(dx, 82, 28 * (1 - G.dodgeCd / DODGE.CD), 2);
-    // 這頁的 1–8：【類別】大字＋這頁的武器（手上那把深），最後「T → 另一頁」。觸控裝置只畫【類別】（換武器靠按鈕列）
-    drawPageList(18, 92);
     ctx.restore();
     if (touch) {
       const r = stage.getBoundingClientRect();
@@ -2760,6 +2719,7 @@
   function updateButtons() {
     bar.querySelectorAll('button[data-w]').forEach((b) => b.setAttribute('aria-pressed', String(G && +b.dataset.w === G.weapon)));
     bar.querySelectorAll('.lab[data-page]').forEach((l) => l.classList.toggle('cur', +l.dataset.page === uiPage));
+    PAGES.forEach((_, pg) => document.getElementById(`wpn${pg}`).classList.toggle('dim', pg !== uiPage));
     bar.querySelectorAll('button[data-d]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.d === SET.density)));
     bar.querySelectorAll('button[data-b]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.b === '1') === SET.boil)));
     bar.querySelectorAll('button[data-i]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.i === SET.ink)));
@@ -2787,7 +2747,7 @@
     try {
       await Promise.race([
         Promise.allSettled([
-          document.fonts.load(`400 20px "Yuji Syuku"`, `0123456789:場上隻T34／衝刺【】→${PAGES.join('')}${WEAPONS.map((w) => w.name + w.tier + w.short).join('')}`),
+          document.fonts.load(`400 20px "Yuji Syuku"`, `0123456789:場上隻T34／衝刺${WEAPONS.map((w) => w.name + w.tier).join('')}`),
           document.fonts.load('700 20px "Noto Serif TC"', '斬'),
         ]),
         sleep(6000),

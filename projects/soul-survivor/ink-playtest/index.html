@@ -38,6 +38,12 @@
   .grp { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .lab { color: var(--muted); font-size: 12.5px; margin-right: 2px; }
   .lab.cur { color: var(--on); font-weight: 700; }
+  .lab.cur::before { content: '▶ '; }
+  /* 不是目前那頁（數字鍵 1–8 不對它）：整排淡掉，手上那把除外 */
+  .grp.dim button:not([aria-pressed="true"]) { opacity: 0.45; }
+  /* 「T 換頁」只給有滑鼠（大概有鍵盤）的裝置看 */
+  .keyhint { display: none; }
+  @media (pointer: fine) { .keyhint { display: inline; } }
   #bar button { font: inherit; font-size: 13.5px; min-height: 34px; padding: 4px 11px; border-radius: 6px; border: 1px solid var(--line); background: var(--btn); color: var(--btn-fg); cursor: pointer; }
   #bar button[aria-pressed="true"] { background: var(--on); color: var(--on-fg); border-color: var(--on); font-weight: 700; }
   #bar button:focus-visible, #go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -73,6 +79,7 @@
 <div id="bar">
   <div class="grp" id="wpn0" role="group" aria-label="近戰武器"></div>
   <div class="grp" id="wpn1" role="group" aria-label="遠程武器"></div>
+  <span class="lab keyhint">T 換頁</span>
   <div class="grp" role="group" aria-label="怪的數量上限">
     <span class="lab">怪</span>
     <button data-d="50">50</button>
