@@ -23,6 +23,7 @@
     { key: 'volcano', id: 'fire_volcano_hammer', name: '火山巨人錘', short: '火山', tier: 'T4', page: 0 },
     { key: 'staff', id: 'sage_staff', name: '賢者法杖・火', short: '賢者', tier: 'T4', page: 1 },
     { key: 'meteor', id: 'meteor_skyfall', name: '流星・天墜', short: '流星', tier: 'T4', page: 1 },
+    { key: 'mjolnir', id: 'thunder_god_mace', name: '妙爾尼爾', short: '雷錘', tier: 'T4', page: 1 },
     { key: 'bow', id: 'swallow_flock', name: '歸燕・群翔', short: '歸燕', tier: 'T4', page: 1 },
     { key: 'lantern', id: 'ghost_lantern_parade', name: '鬼燈・百鬼夜行', short: '鬼燈', tier: 'T4', page: 1 },
     { key: 'hana', id: 'hanafuda_hanami', name: '花札・花見酒', short: '花札', tier: 'T4', page: 1 },
@@ -301,6 +302,9 @@
     S.iceBurst = times(2, (v) => sprite(480, 480, 240, 240, (g) => TR.area(g, O, 220, 'ice', 6100 + v * 13)));
     // 落雷的圈（妙爾尼爾用）
     S.tRing = times(2, (v) => sprite(236, 236, 118, 118, (g) => TR.ring(g, O, 90, 'thunder', 7300 + v * 11)));
+    // 妙爾尼爾：錘（柄朝下）、錘子帶的電網（半徑 100）
+    S.mjolnir = sprite(84, 84, 42, 42, (g) => A.mjolnir(g, O, Math.PI / 2, 15700));
+    S.net = times(2, (v) => sprite(240, 240, 120, 120, (g) => TR.area(g, O, 100, 'thunder', 15710 + v * 9, { ringOnly: true, motes: 8 })));
     // 歸燕：箭（朝右、箭頭在原點）、燕子兩個翅膀位置、命中爆炸的墨圈
     S.arrow = sprite(62, 22, 50, 11, (g) => A.arrow(g, O, 0, 3400));
     S.swallow = times(2, (f) => sprite(60, 60, 30, 30, (g) => A.swallow(g, O, 0, 3300, f ? 0.55 : 1)));
@@ -329,7 +333,7 @@
 
   // ============================== 狀態 ==============================
   // 各武器自己的場上物件：換武器、重來時清掉
-  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls', 'famOrbs', 'famZones', 'minis', 'mounts'];
+  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls', 'famOrbs', 'famZones', 'minis', 'mounts', 'hammers', 'pillars'];
   let G = null;
   function newGame() {
     const weapon = G ? G.weapon : clamp(+(QS.get('w') || 0) | 0, 0, WEAPONS.length - 1);
@@ -1051,6 +1055,104 @@
     G.fx.push({ kind: 'tring', x: c.x, y: c.y, t: 0, life: 0.5, v: pick(2), rot: rnd() * TAU });
   }
 
+  // ============================== 妙爾尼爾（T4）：扇形丟 2 把迴旋錘，飛到 600 折返、兩把都收回才再丟；去回都穿透、麻痺並跳一隻；
+  // 錘子帶半徑 100 的電網（每 0.1 秒、連鎖 3 跳）；折返時炸雷暴；錘子打死的怪落雷柱 ==============================
+  const MJ = { N: 2, SPREAD: 0.26, SPEED: 600, RANGE: 600, CATCH: 24, R: 14, TRIGGER: 520, DMG: 60, SHOCK: 0.3, CHAIN_R: 60, CHAIN_MUL: 0.5, NET_R: 100, NET_TICK: 0.1, NET_MUL: 0.2, NET_SHOCK: 0.05, NET_JUMPS: 3, TURN_R: 120, TURN_MUL: 0.5, TURN_SHOCK: 0.4, PIL_WARN: 0.4, PIL_R: 70, PIL_MUL: 0.8, PIL_SHOCK: 0.15, PIL_CD: 0.25, PIL_MAX: 8, ZAP_MAX: 10 };
+  function mjUpdate(w, dt) {
+    const p = G.p;
+    if (w.throwT > 0) w.throwT -= dt;
+    if (G.hammers.length) return;
+    const tg = nearestEnemy(p.x, p.y, MJ.TRIGGER);
+    if (!tg) return;
+    w.aim = angTo(p, tg); w.throwT = 0.18;
+    for (let i = 0; i < MJ.N; i++) G.hammers.push({ x: p.x, y: p.y, a: w.aim + MJ.SPREAD * (i - (MJ.N - 1) / 2), d: 0, back: false, hit: new Set(), net: MJ.NET_TICK, spin: rnd() * TAU });
+    bump('hammerThrow');
+  }
+  function zap(a, b) { if (G.fx.filter((f) => f.kind === 'zap').length < MJ.ZAP_MAX) G.fx.push({ kind: 'zap', a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y }, t: 0, life: 0.12, seed: pick(999) }); }
+  // 錘子的一下：麻痺，並跳到 60 內另一隻（×0.5）；打死就落雷柱
+  function mjHit(e, dmg, quiet) {
+    if (hit(e, dmg, { quiet })) mjPillar(e); else shock(e, MJ.SHOCK);
+    const f = nearestEnemy(e.x, e.y, MJ.CHAIN_R, e);
+    if (!f) return;
+    zap(e, f);
+    if (hit(f, dmg * MJ.CHAIN_MUL, { quiet: true })) mjPillar(f); else shock(f, MJ.SHOCK);
+  }
+  function mjNet(h) {
+    let first = null, n = 0;
+    for (const e of G.enemies) {
+      if (e.dead || Math.hypot(e.x - h.x, e.y - h.y) > MJ.NET_R + e.r * 0.5) continue;
+      if (!first) first = e;
+      if (n++ < 2) zap(h, e);
+      if (hurt(e, MJ.DMG * MJ.NET_MUL, { quiet: true })) mjPillar(e); else shock(e, MJ.NET_SHOCK);
+    }
+    if (!first) return;
+    bump('net');
+    // 往外連鎖：從第一隻往 60 內、不在網裡的怪跳，最多 3 跳
+    let node = first;
+    const seen = new Set([first.id]);
+    for (let j = 0; j < MJ.NET_JUMPS; j++) {
+      let best = null, bd = MJ.CHAIN_R;
+      for (const e of G.enemies) {
+        if (e.dead || seen.has(e.id) || Math.hypot(e.x - h.x, e.y - h.y) <= MJ.NET_R) continue;
+        const d = Math.hypot(e.x - node.x, e.y - node.y);
+        if (d < bd) { bd = d; best = e; }
+      }
+      if (!best) break;
+      zap(node, best);
+      seen.add(best.id);
+      if (hurt(best, MJ.DMG * MJ.NET_MUL, { quiet: true })) mjPillar(best); else shock(best, MJ.NET_SHOCK);
+      node = best;
+    }
+  }
+  function mjBurst(h) {
+    G.fx.push({ kind: 'tring', x: h.x, y: h.y, t: 0, life: 0.5, v: pick(2), rot: rnd() * TAU, sc: MJ.TURN_R / 90 });
+    let n = 0;
+    for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - h.x, e.y - h.y) < MJ.TURN_R + e.r * 0.5) { if (!hurt(e, MJ.DMG * MJ.TURN_MUL, { quiet: n++ % 3 !== 0 })) shock(e, MJ.TURN_SHOCK); }
+    G.shake = Math.max(G.shake, 3);
+    bump('hammerTurn');
+  }
+  function mjPillar(at) {
+    const w = G.w;
+    if (curKey() !== 'mjolnir' || G.t < (w.pilCd || 0) || G.pillars.length >= MJ.PIL_MAX) return;
+    w.pilCd = G.t + MJ.PIL_CD;
+    G.pillars.push({ x: at.x, y: at.y, t: 0 });
+  }
+  function updateHammers(dt) {
+    const p = G.p;
+    for (const h of G.hammers) {
+      if (!h.back) {
+        const step = MJ.SPEED * dt;
+        h.x += Math.cos(h.a) * step; h.y += Math.sin(h.a) * step; h.d += step;
+        if (h.d >= MJ.RANGE) { h.back = true; h.hit.clear(); mjBurst(h); }
+      } else {
+        const dx = p.x - h.x, dy = p.y - h.y, l = Math.hypot(dx, dy);
+        if (l <= MJ.CATCH + MJ.SPEED * dt) { h.done = true; continue; }
+        h.a = Math.atan2(dy, dx);
+        h.x += (dx / l) * MJ.SPEED * dt; h.y += (dy / l) * MJ.SPEED * dt;
+      }
+      h.spin += dt * 18;
+      for (const e of G.enemies) {
+        if (e.dead || h.hit.has(e.id) || Math.hypot(e.x - h.x, e.y - h.y) > MJ.R + e.r) continue;
+        h.hit.add(e.id);
+        mjHit(e, MJ.DMG, h.hit.size % 3 !== 1);
+      }
+      h.net -= dt;
+      if (h.net <= 0) { h.net += MJ.NET_TICK; mjNet(h); }
+    }
+    G.hammers = G.hammers.filter((h) => !h.done);
+    for (const pl of G.pillars) {
+      pl.t += dt;
+      if (pl.t < MJ.PIL_WARN) continue;
+      pl.done = true;
+      boltFx(pl);
+      // 雷柱打死的不再落雷柱：直接 hurt、不經過 mjHit
+      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - pl.x, e.y - pl.y) < MJ.PIL_R + e.r * 0.5) { if (!hurt(e, MJ.DMG * MJ.PIL_MUL, { quiet: true })) shock(e, MJ.PIL_SHOCK); }
+      G.shake = Math.max(G.shake, 4);
+      bump('pillar');
+    }
+    G.pillars = G.pillars.filter((pl) => !pl.done);
+  }
+
   // ============================== 7. 歸燕・群翔（T4）：金屬長弓；箭穿透兩隻、每一下炸一圈（半徑 50）；
   // 飛到盡頭折返成燕子（回程 ×1.5），接住一支下一次多射一支（最多三支、左右各偏 12°） ==============================
   const BOW = { RANGE: 430, DRAW: 0.42, REL: 0.14, CD: 0.5, SPEED: 900, LIFE: 0.5, DMG: 64, PIERCE: 2, SPLASH: 50, SPREAD: 0.21, CATCH: 24, BACK_MUL: 1.5, EXTRA: 2, R: 7 };
@@ -1499,7 +1601,7 @@
     const l = Math.hypot(x, y);
     return l > 1 ? { x: x / l, y: y / l } : l < 0.12 ? { x: 0, y: 0 } : { x, y };
   }
-  const UPDATE = { axe: axeUpdate, staff: staffUpdate, knee: kneeUpdate, meteor: meteorUpdate, fubuki: fubukiUpdate, bow: bowUpdate, lantern: lanternUpdate, hana: hanaUpdate, volcano: volUpdate };
+  const UPDATE = { axe: axeUpdate, staff: staffUpdate, knee: kneeUpdate, meteor: meteorUpdate, fubuki: fubukiUpdate, bow: bowUpdate, lantern: lanternUpdate, hana: hanaUpdate, volcano: volUpdate, mjolnir: mjUpdate };
   // 出手中臉朝出手的方向：膝丸只看揮的那一下，這些是 phase 不是 idle 就算
   const BUSY = new Set(['axe', 'fubuki', 'bow', 'volcano']);
   function busy() {
@@ -1612,6 +1714,7 @@
     updateFlies(dt);
     updateWaves(dt);
     updateShocks(dt);
+    updateHammers(dt);
     updateSouls(dt);
     for (const f of G.fx) f.t += dt;
     G.fx = G.fx.filter((f) => f.t < f.life);
@@ -1728,6 +1831,11 @@
       else a = rest;
       hand = pol(p, a, 14);
       fn = () => A.bigHammer(ctx, hand, a, true, w.phase === 'hold' || w.phase === 'drop');
+    } else if (G.weapon === WI.mjolnir) {
+      // 錘子丟出去時手是空的
+      const a = w.throwT > 0 ? w.aim : right ? -0.5 : Math.PI + 0.5;
+      hand = pol(p, a, 14);
+      fn = G.hammers.length ? () => {} : () => A.mjolnir(ctx, pol(hand, a, 26), a + Math.PI, 15720);
     }
     A.hero(ctx, p, hand, fn, p.step, false);
   }
@@ -1786,6 +1894,7 @@
     }
     for (const m of G.minis) put(SPR.warn60[m.v], m.x, m.y, Math.min(1, m.t / 0.08));
     for (const s of G.stars) put(SPR[s.big ? 'warn120' : 'warn60'][s.big ? s.v % 2 : s.v], s.x, s.y, Math.min(1, s.t / 0.08));
+    for (const pl of G.pillars) put(SPR.warn60[0], pl.x, pl.y, Math.min(1, pl.t / 0.08), 0, MJ.PIL_R / 60);
     for (const m of G.mounts) {
       const al = Math.min(1, m.t / 0.2) * (m.t > VOL.MT_LIFE - 0.5 ? (VOL.MT_LIFE - m.t) / 0.5 : 1);
       put(SPR.mount[m.v], m.x + (m.puff > 0 ? Math.sin(m.t * 60) * 1.5 : 0), m.y, al);
@@ -1863,7 +1972,7 @@
       else if (f.kind === 'exec') drawExec(f);
       else if (f.kind === 'iring') put(SPR.iring[f.v], f.x, f.y, 1 - q * q, f.rot, f.sc * (0.75 + 0.25 * ease(f.t / 0.1)));
       else if (f.kind === 'fring') put(SPR.fireRing[f.v], f.x, f.y, 1 - q * q, f.rot, 1.2 * (0.8 + 0.2 * ease(f.t / 0.1)));
-      else if (f.kind === 'tring') put(SPR.tRing[f.v], f.x, f.y, 1 - q * q, f.rot, 0.8 + 0.2 * ease(f.t / 0.1));
+      else if (f.kind === 'tring') put(SPR.tRing[f.v], f.x, f.y, 1 - q * q, f.rot, (f.sc || 1) * (0.8 + 0.2 * ease(f.t / 0.1)));
       else if (f.kind === 'ghost') put(SPR.ghost, f.x, f.y, 1 - q);
     }
     // 鹿的震盪區上面：雄鹿之靈（跳起來時影子留在地上）
@@ -1916,6 +2025,16 @@
       const pts = b.hist.concat([[b.x, b.y]]);
       if (pts.length >= 3) TR.trail(ctx, pts, 'fire', 14, b.seed);
       put(SPR.fireOrb, b.x, b.y, null, b.a);
+    }
+    for (const h of G.hammers) {
+      put(SPR.net[Math.floor(G.t * 10) % 2], h.x, h.y, 0.45, G.t * 3);
+      put(SPR.mjolnir, h.x, h.y, null, h.spin);
+    }
+    for (const f of G.fx) {
+      if (f.kind !== 'zap') continue;
+      ctx.globalAlpha = 1 - f.t / f.life;
+      TR.link(ctx, f.a, f.b, 'thunder', f.seed);
+      ctx.globalAlpha = 1;
     }
     for (const f of G.fx) {
       if (f.kind !== 'bolt') continue;

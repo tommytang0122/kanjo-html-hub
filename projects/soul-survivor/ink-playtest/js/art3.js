@@ -54,4 +54,15 @@
   ART.smoke = function (ctx, c, seed) {
     [[0, 0, 12], [-9, -10, 9], [8, -16, 10]].forEach(([dx, dy, r], i) => wash(ctx, c.x + dx, c.y + dy, r, { col: INKC, a: 0.32, center: 0.45, seed: seed + i, rough: 0.35, rim: INKC, rimA: 0.2 }));
   };
+  // ---- 妙爾尼爾：短柄、方頭的戰錘（c＝錘頭中心，a＝柄的方向），錘面一道雷黃 ----
+  ART.mjolnir = function (ctx, c, a, seed) {
+    const P = along(c, a);
+    stroke(ctx, [P(4), P(30)], { w: 4.2, a: 0.95, ti: 0.05, to: 0.05, dry: 0.3, seed, bristles: 3, body: 0.85 });
+    stroke(ctx, [P(30, -3), P(30, 3)], { w: 3, a: 0.9, ti: 0.1, to: 0.1, dry: 0.3, seed: seed + 1, bristles: 2 });
+    const head = [P(-8, -14), P(8, -14), P(8, 14), P(-8, 14)];
+    fill(ctx, head, INKC, 0.92);
+    stroke(ctx, head.concat([head[0]]), { w: 2.2, a: 0.95, ti: 0.02, to: 0.05, dry: 0.4, seed: seed + 2, bristles: 3 });
+    stroke(ctx, [P(-5, -12), P(-5, 12)], { w: 2.6, a: 0.95, col: YEL, ti: 0.1, to: 0.1, dry: 0.3, seed: seed + 3, bristles: 2 });
+    stroke(ctx, [P(4, -10), P(4, 10)], { w: 1.2, a: 0.8, col: PAPERW, ti: 0.1, to: 0.1, dry: 0.3, seed: seed + 4, bristles: 1, body: 1 });
+  };
 })();
