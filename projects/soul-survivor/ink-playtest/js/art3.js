@@ -153,4 +153,45 @@
     K.splatter(ctx, c.x, c.y, 8, R * 0.7, 1.6, 0.6, seed + 2);
     stroke(ctx, arcPts(c.x, c.y, R * 0.92, R * 0.92, -1, -1 + TAU * 0.8, 60, 0.03, U.rng(seed + 3)), { w: 6, a: 0.45, col: GREEN, ti: 0.1, to: 0.4, dry: 0.75, seed: seed + 4, bristles: 8 });
   };
+
+  // ---- 死神之鐮：長柄（握點往前 186，加上握點 14＝觸及 200）＋大彎刃；side＝刃往哪一側彎（1＝角度變大的那一側，揮的時候給揮的方向，刃在前），rim＝變身時刃背描朱 ----
+  ART.scythe = function (ctx, hand, a, rim, side = 1) {
+    const along0 = along(hand, a), P = (d, k = 0) => along0(d, -k * side);
+    stroke(ctx, [P(-22), P(188)], { w: 4.6, a: 0.95, ti: 0.04, to: 0.04, dry: 0.4, seed: 16501, bristles: 4, body: 0.85 });
+    // 刃背（外凸）從柄頂往側邊彎出去到刃尖，刃口（內凹）從刃尖彎回柄頂：中段最寬約 22
+    const outer = [P(194, 4), P(193, -20), P(185, -45), P(167, -67), P(140, -83), P(106, -90)];
+    const inner = [P(130, -74), P(150, -55), P(163, -33), P(170, -10), P(172, 2)];
+    fill(ctx, outer.concat(inner), INKC, 0.92);
+    stroke(ctx, outer, { w: 2.4, a: 0.95, col: rim ? RED : INKC, ti: 0.05, to: 0.5, dry: 0.3, seed: 16502, bristles: 3 });
+    stroke(ctx, inner, { w: 1.6, a: 0.9, col: PAPERW, ti: 0.4, to: 0.05, dry: 0.3, seed: 16503, bristles: 1, body: 1 });
+  };
+  // ---- 黑刀波：純黑的新月（朝右） ----
+  ART.reapWave = function (ctx, seed) {
+    const back = { x: -34, y: 0 };
+    const outer = arcPts(back.x, back.y, 40, 40, -0.95, 0.95, 18, 0, U.rng(seed));
+    const inner = arcPts(back.x - 10, back.y, 34, 34, 0.85, -0.85, 18, 0, U.rng(seed + 1));
+    fill(ctx, outer.concat(inner), INKC, 0.9);
+    stroke(ctx, outer, { w: 3, a: 0.95, ti: 0.3, to: 0.3, dry: 0.4, seed: seed + 2, bristles: 4 });
+    stroke(ctx, arcPts(back.x - 20, back.y, 32, 32, -0.8, 0.8, 14, 0.03, U.rng(seed + 3)), { w: 8, a: 0.3, ti: 0.3, to: 0.3, dry: 0.85, seed: seed + 4, bristles: 8, body: 0.2 });
+  };
+  // ---- 斬痕：地上的枯筆弧（以原點為圓心、朝右、張角 ±half） ----
+  ART.reapMark = function (ctx, R, half, seed) {
+    const pts = arcPts(0, 0, R, R, -half, half, 50, 0.02, U.rng(seed));
+    stroke(ctx, pts, { w: 24, a: 0.42, ti: 0.3, to: 0.3, dry: 0.9, seed: seed + 1, bristles: 18, body: 0.2 });
+    stroke(ctx, pts.slice(8, -8), { w: 2, a: 0.55, col: RED, ti: 0.2, to: 0.2, dry: 0.5, seed: seed + 2, bristles: 2 });
+  };
+  // ---- 變身：腳下一大團濃墨（扁的柔邊：K.wash 只有 18 個頂點，壓扁後稜角很明顯，改用漸層） ----
+  ART.reapAura = function (ctx, seed) {
+    ctx.save();
+    ctx.scale(1, 0.42);
+    const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 66);
+    gr.addColorStop(0, `rgba(${INKC},0.62)`);
+    gr.addColorStop(0.45, `rgba(${INKC},0.45)`);
+    gr.addColorStop(0.8, `rgba(${INKC},0.15)`);
+    gr.addColorStop(1, `rgba(${INKC},0)`);
+    ctx.fillStyle = gr;
+    ctx.beginPath(); ctx.arc(0, 0, 66, 0, TAU); ctx.fill();
+    ctx.restore();
+    K.splatter(ctx, 0, 0, 12, 64, 2, 0.7, seed + 1);
+  };
 })();

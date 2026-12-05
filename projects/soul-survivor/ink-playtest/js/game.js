@@ -20,6 +20,7 @@
     { key: 'axe', id: 'executioner_verdict', name: '處刑・斷罪', short: '斷罪', tier: 'T4', page: 0 },
     { key: 'fubuki', id: 'fubuki_blade_wind', name: '破碎刀・冰閃', short: '破碎刀', tier: 'T4', page: 0 },
     { key: 'knee', id: 'charlotte_nest', name: '膝丸・蜘蛛切', short: '膝丸', tier: 'T4', page: 0 },
+    { key: 'reaper', id: 'netherworld_reaper', name: '死神之鐮', short: '死神', tier: 'T4', page: 0 },
     { key: 'spear', id: 'tonbokiri_musou', name: '蜻蛉切・無雙', short: '蜻蛉切', tier: 'T4', page: 0 },
     { key: 'drum', id: 'drum_thunder', name: '鼓神・雷鳴', short: '鼓神', tier: 'T4', page: 0 },
     { key: 'volcano', id: 'fire_volcano_hammer', name: '火山巨人錘', short: '火山', tier: 'T4', page: 0 },
@@ -344,13 +345,22 @@
     S.needle = sprite(30, 10, 22, 5, (g) => A.needle(g, O, 0, 16400));
     S.pboom = times(2, (v) => sprite(340, 340, 170, 170, (g) => A.poisonBoom(g, O, 150, 16410 + v * 9)));
     S.cloud = times(2, (v) => sprite(220, 220, 110, 110, (g) => TR.area(g, O, 90, 'poison', 16450 + v * 9)));
+    // 死神之鐮：黑刀波（朝右）、斬痕（半徑 160、朝右）、變身的腳下墨團、頭上量表（0–10 格）
+    S.rwave = sprite(60, 100, 50, 50, (g) => A.reapWave(g, 16510));
+    S.mark = times(2, (v) => sprite(2 * 160 + 40, 2 * 160 + 40, 180, 180, (g) => A.reapMark(g, 160, REAP.HALF, 16520 + v * 7)));
+    S.reapAura = sprite(150, 80, 75, 40, (g) => A.reapAura(g, 16540));
+    // 量表：底下一筆淡墨的全長，上面依進度一筆濃墨（第 0 格只有底）
+    S.meter = times(11, (i) => sprite(40, 12, 2, 6, (g) => {
+      K.stroke(g, [[0, 0], [33, 0]], { w: 4, a: 0.25, ti: 0.05, to: 0.1, dry: 0.4, seed: 16549, bristles: 3 });
+      if (i) K.stroke(g, [[0, 0], [3 + 30 * (i / 10), 0]], { w: 4.5, a: 0.95, ti: 0.05, to: 0.2, dry: 0.3, seed: 16550, bristles: 3 });
+    }));
     SPR = S;
     STATS.bake = performance.now() - t0;
   }
 
   // ============================== 狀態 ==============================
   // 各武器自己的場上物件：換武器、重來時清掉
-  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls', 'famOrbs', 'famZones', 'minis', 'mounts', 'hammers', 'pillars', 'winds', 'tornados', 'sound', 'needles', 'clouds'];
+  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls', 'famOrbs', 'famZones', 'minis', 'mounts', 'hammers', 'pillars', 'winds', 'tornados', 'sound', 'needles', 'clouds', 'rwaves', 'marks'];
   let G = null;
   function newGame() {
     const weapon = G ? G.weapon : clamp(+(QS.get('w') || 0) | 0, 0, WEAPONS.length - 1);
@@ -443,6 +453,8 @@
     if (!o.exec) G.fx.push({ kind: 'death', x: e.x, y: e.y, t: 0, life: 1.3, v: pick(6), rot: rnd() * TAU, sc: e.kind === 'leader' ? 1.9 : 1 });
     if (G.weapon === WI.knee && e.poison > 0) spawnSpider(e);
     if (G.weapon === WI.lantern && e.burnT > 0) spawnWisp(e);
+    // 死神變身中：每殺一隻回 1 血，每秒最多 8
+    if (curKey() === 'reaper' && G.w.form > 0 && G.w.healSec < REAP.HEAL_CAP && !G.dead) { G.w.healSec++; G.hp = Math.min(G.maxHp, G.hp + 1); }
   }
   function addPoison(e, n) { e.poison = Math.min(10, e.poison + n); e.poisonT = 3; }
   // 流血（死神之鐮用）：每 0.5 秒扣 2 × 層數（拿著死神之鐮 ×2），3 秒沒補就清掉，上限 12
@@ -1784,6 +1796,82 @@
     G.clouds = G.clouds.filter((c) => c.t < NEEDLE.CLOUD_LIFE);
   }
 
+  // ============================== 死神之鐮（T4）：大扇形斬 ×1.6、每下疊流血（拿著這把流血 ×2）；量表＝min(擊殺/120, 秒/18) 滿了變身 12 秒：
+  // 開始放八方黑刀波；變身中每一刀在地上留斬痕（3 秒、每 0.5 秒疊流血）；每殺一隻回 1 血（每秒最多 8） ==============================
+  const REAP = { REACH: 200, HALF: 1.6, WIND: 0.12, SWING: 0.2, REC: 0.25, CD: 0.9, DMG: 77, KILLS: 120, SECS: 18, DUR: 12, WAVES: 8, W_SPEED: 450, W_RANGE: 400, W_HALF_LEN: 8, W_HALF_WID: 32, W_DMG: 48, MARK_R: 160, MARK_LIFE: 3, MARK_TICK: 0.5, MARK_HALF_W: 12, MARK_MAX: 12, HEAL_CAP: 8 };
+  function reaperMeter(w) { return w.form > 0 ? 1 : Math.min((G.kills - w.k0) / REAP.KILLS, (G.t - w.t0) / REAP.SECS); }
+  function startReaper(w) {
+    const p = G.p;
+    w.form = REAP.DUR; w.healClock = 1; w.healSec = 0;
+    for (let k = 0; k < REAP.WAVES; k++) G.rwaves.push({ x: p.x, y: p.y, a: (k * TAU) / REAP.WAVES, d: 0, hit: new Set() });
+    G.shake = Math.max(G.shake, 8);
+    G.hitstop = Math.max(G.hitstop, 0.06);
+    bump('reapStart'); for (let k = 0; k < REAP.WAVES; k++) bump('rwave');
+  }
+  function reaperUpdate(w, dt) {
+    const p = G.p;
+    if (w.t0 == null) { w.t0 = G.t; w.k0 = G.kills; w.form = 0; }
+    if (w.form > 0) {
+      w.form -= dt;
+      w.healClock -= dt;
+      if (w.healClock <= 0) { w.healClock += 1; w.healSec = 0; }
+      if (w.form <= 0) { w.form = 0; w.t0 = G.t; w.k0 = G.kills; }
+    } else if (reaperMeter(w) >= 1) startReaper(w);
+    if (w.phase === 'idle') {
+      w.cd -= dt;
+      if (w.cd > 0 || !nearestEnemy(p.x, p.y, REAP.REACH)) return;
+      w.aim = bestAim(REAP.REACH, REAP.HALF, p.face);
+      w.dir = -w.dir;
+      w.phase = 'wind'; w.t = 0; w.hitDone = false;
+      return;
+    }
+    w.t += dt;
+    if (w.phase === 'wind' && w.t >= REAP.WIND) { w.phase = 'swing'; w.t = 0; }
+    else if (w.phase === 'swing') {
+      if (!w.hitDone && w.t >= REAP.SWING * 0.5) {
+        w.hitDone = true;
+        let n = 0;
+        for (const e of sectorTargets(REAP.REACH, w.aim, REAP.HALF)) { addBleed(e, 1); hit(e, REAP.DMG, { quiet: n++ % 3 !== 0 }); }
+        if (w.form > 0) {
+          G.marks.push({ x: p.x, y: p.y, rot: w.aim, t: 0, tick: REAP.MARK_TICK, v: pick(2) });
+          if (G.marks.length > REAP.MARK_MAX) G.marks.shift();
+          bump('mark');
+        }
+        bump('reapSwing');
+      }
+      if (w.t >= REAP.SWING) { w.phase = 'rec'; w.t = 0; }
+    } else if (w.phase === 'rec' && w.t >= REAP.REC) { w.phase = 'idle'; w.cd = REAP.CD; }
+  }
+  function updateReaper(dt) {
+    for (const o of G.rwaves) {
+      const step = REAP.W_SPEED * dt, u = { x: Math.cos(o.a), y: Math.sin(o.a) };
+      o.x += u.x * step; o.y += u.y * step; o.d += step;
+      for (const e of G.enemies) {
+        if (e.dead || o.hit.has(e.id)) continue;
+        const dx = e.x - o.x, dy = e.y - o.y;
+        if (Math.abs(dx * u.x + dy * u.y) > REAP.W_HALF_LEN + e.r || Math.abs(-dx * u.y + dy * u.x) > REAP.W_HALF_WID + e.r * 0.5) continue;
+        o.hit.add(e.id);
+        addBleed(e, 1);
+        hit(e, REAP.W_DMG, { quiet: o.hit.size % 3 !== 1 });
+      }
+      if (o.d >= REAP.W_RANGE) o.done = true;
+    }
+    G.rwaves = G.rwaves.filter((o) => !o.done);
+    // 斬痕：揮過的弧線（半徑 160、張角 ±HALF），碰到的怪每 0.5 秒疊 1 層流血
+    for (const m of G.marks) {
+      m.t += dt;
+      m.tick -= dt;
+      if (m.tick > 0) continue;
+      m.tick += REAP.MARK_TICK;
+      for (const e of G.enemies) {
+        if (e.dead) continue;
+        const d = Math.hypot(e.x - m.x, e.y - m.y);
+        if (Math.abs(d - REAP.MARK_R) <= REAP.MARK_HALF_W + e.r * 0.5 && Math.abs(angDiff(Math.atan2(e.y - m.y, e.x - m.x), m.rot)) <= REAP.HALF) addBleed(e, 1);
+      }
+    }
+    G.marks = G.marks.filter((m) => m.t < REAP.MARK_LIFE);
+  }
+
   // ============================== 主角受傷、倒下、衝刺 ==============================
   function contactDamage() {
     if (G.invuln > 0 || GOD) return;
@@ -1868,9 +1956,9 @@
     const l = Math.hypot(x, y);
     return l > 1 ? { x: x / l, y: y / l } : l < 0.12 ? { x: 0, y: 0 } : { x, y };
   }
-  const UPDATE = { axe: axeUpdate, staff: staffUpdate, knee: kneeUpdate, meteor: meteorUpdate, fubuki: fubukiUpdate, bow: bowUpdate, lantern: lanternUpdate, hana: hanaUpdate, volcano: volUpdate, mjolnir: mjUpdate, spear: spearUpdate, fujin: fujinUpdate, drum: drumUpdate, needle: needleUpdate };
+  const UPDATE = { axe: axeUpdate, staff: staffUpdate, knee: kneeUpdate, meteor: meteorUpdate, fubuki: fubukiUpdate, bow: bowUpdate, lantern: lanternUpdate, hana: hanaUpdate, volcano: volUpdate, mjolnir: mjUpdate, spear: spearUpdate, fujin: fujinUpdate, drum: drumUpdate, needle: needleUpdate, reaper: reaperUpdate };
   // 出手中臉朝出手的方向：膝丸只看揮的那一下，這些是 phase 不是 idle 就算
-  const BUSY = new Set(['axe', 'fubuki', 'bow', 'volcano', 'spear', 'fujin', 'drum']);
+  const BUSY = new Set(['axe', 'fubuki', 'bow', 'volcano', 'spear', 'fujin', 'drum', 'reaper']);
   function busy() {
     const w = G.w, key = curKey();
     if (key === 'knee') return w.phase === 'swing';
@@ -1985,6 +2073,7 @@
     updateHammers(dt);
     updateSound(dt);
     updateNeedles(dt);
+    updateReaper(dt);
     updateSouls(dt);
     for (const f of G.fx) f.t += dt;
     G.fx = G.fx.filter((f) => f.t < f.life);
@@ -2128,6 +2217,14 @@
         A.mallet(ctx, hand, a1, 16310);
         A.mallet(ctx, h2, a2, 16320);
       };
+    } else if (G.weapon === WI.reaper) {
+      let a = right ? -0.9 : Math.PI + 0.9;
+      if (w.phase === 'wind') a = lerpAng(a, w.aim - w.dir * (REAP.HALF + 0.3), ease(w.t / REAP.WIND));
+      else if (w.phase === 'swing') a = w.aim - w.dir * REAP.HALF + 2 * w.dir * REAP.HALF * ease(w.t / REAP.SWING);
+      else if (w.phase === 'rec') a = w.aim + w.dir * REAP.HALF;
+      hand = pol(p, a, 14);
+      const side = w.phase === 'idle' ? (right ? 1 : -1) : w.dir;
+      fn = () => A.scythe(ctx, hand, a, w.form > 0, side);
     }
     A.hero(ctx, p, hand, fn, p.step, false);
   }
@@ -2197,6 +2294,8 @@
     }
     // 梨花針的毒雲
     for (const c of G.clouds) put(SPR.cloud[c.v], c.x, c.y, 0.85 * Math.min(1, c.t / 0.3) * (c.t > NEEDLE.CLOUD_LIFE - 0.6 ? (NEEDLE.CLOUD_LIFE - c.t) / 0.6 : 1), c.t * 0.3, 0.6 + 0.4 * ease(c.t / 0.4));
+    // 死神的斬痕
+    for (const m of G.marks) put(SPR.mark[m.v], m.x, m.y, Math.min(1, m.t / 0.1) * (m.t > REAP.MARK_LIFE - 0.6 ? (REAP.MARK_LIFE - m.t) / 0.6 : 1), m.rot);
     // 鼓神的音波
     for (const s of G.sound) if (s.delay <= 0) { const q = Math.min(1, s.t / DRUM.W_TIME); put(SPR.sound[s.v], s.x, s.y, 0.9 * (1 - q * q), 0, (DRUM.W_FROM + (DRUM.W_TO - DRUM.W_FROM) * q) / DRUM.W_TO); }
     for (const f of G.fx) {
@@ -2337,6 +2436,8 @@
     }
     // 梨花針：飛行的針、跳鏈的細綠線
     for (const o of G.needles) put(SPR.needle, o.x, o.y, null, o.a);
+    // 死神的黑刀波
+    for (const o of G.rwaves) put(SPR.rwave, o.x, o.y, o.d > REAP.W_RANGE - 60 ? (REAP.W_RANGE - o.d) / 60 : 1, o.a);
     for (const f of G.fx) {
       if (f.kind !== 'chain') continue;
       K.stroke(ctx, [[f.a.x, f.a.y], [f.b.x, f.b.y]], { w: 1.6, a: 0.85 * (1 - f.t / f.life), col: GREEN, ti: 0.1, to: 0.1, dry: 0.3, seed: f.seed, bristles: 1, body: 1 });
@@ -2373,6 +2474,14 @@
       TR.sweep(ctx, p, w.aim - KNEE.HALF, w.aim - KNEE.HALF + 2 * KNEE.HALF * Math.max(0.15, ease(q)), KNEE.REACH, 26, 12400 + A.seedOff);
       ctx.globalAlpha = 1;
     }
+    if (!G.dead && G.weapon === WI.reaper && (w.phase === 'swing' || (w.phase === 'rec' && w.t < 0.16))) {
+      const q = w.phase === 'swing' ? Math.min(1, w.t / REAP.SWING) : 1, a0 = w.aim - w.dir * REAP.HALF;
+      ctx.globalAlpha = w.phase === 'rec' ? 1 - w.t / 0.16 : 1;
+      TR.sweep(ctx, p, a0, a0 + 2 * w.dir * REAP.HALF * Math.max(0.15, ease(q)), REAP.REACH, 48, 16570 + A.seedOff);
+      ctx.globalAlpha = 1;
+    }
+    // 死神變身：腳下一大團濃墨
+    if (!G.dead && G.weapon === WI.reaper && G.w.form > 0) put(SPR.reapAura, p.x, p.y + 10, 0.75 + 0.15 * Math.sin(G.t * 4), 0, 1 + 0.05 * Math.sin(G.t * 3));
     if (G.dead) put(SPR.hat, G.hat.x, G.hat.y, Math.min(1, G.deadT / 0.2), G.hat.rot);
     else {
       // 受傷後的無敵時間：主角一閃一閃
@@ -2380,6 +2489,12 @@
       if (blink) ctx.globalAlpha = 0.4;
       drawHero();
       ctx.globalAlpha = 1;
+    }
+    if (!G.dead && G.weapon === WI.reaper && G.w.t0 != null) {
+      // 死神量表：頭上一筆墨條；變身中改成朱色滿條、剩下的時間往回縮
+      const m = G.w.form > 0 ? G.w.form / REAP.DUR : reaperMeter(G.w);
+      if (G.w.form > 0) { put(SPR.meter[0], p.x - 17, p.y - 48); ctx.globalAlpha = 0.9; K.stroke(ctx, [[p.x - 15, p.y - 48], [p.x - 15 + 30 * m, p.y - 48]], { w: 4, a: 0.95, col: PIGF[0], ti: 0.05, to: 0.2, dry: 0.3, seed: 16560, bristles: 3 }); ctx.globalAlpha = 1; }
+      else put(SPR.meter[Math.round(clamp(m, 0, 1) * 10)], p.x - 17, p.y - 48);
     }
     // 鼓神：頭上 5 顆巴紋（已疊的層數是濃墨）
     if (!G.dead && G.weapon === WI.drum) for (let i = 0; i < DRUM.MAX; i++) put(SPR.tomoe[i < G.w.beat ? 1 : 0], p.x + (i - 2) * 15, p.y - 58);
@@ -2658,7 +2773,7 @@
     get G() { return G; }, get ready() { return ready; }, get page() { return uiPage; }, SET, STATS, WEAPONS, setWeapon, start, pause, dodge, restart, get k() { return k; },
     // 固定步長跑 sec 秒的模擬，每 0.5 秒畫一張（畫圖的錯誤也要抓得到）
     sim(sec) { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { update(1 / 60); if (i % 30 === 29) render(); } render(); },
-    dbg: { playCard, hanami, hurt: playerHurt, addBleed, addPoison },
+    dbg: { playCard, hanami, hurt: playerHurt, addBleed, addPoison, bleedMul },
   };
   boot();
 })();
