@@ -20,6 +20,7 @@
     { key: 'axe', id: 'executioner_verdict', name: '處刑・斷罪', short: '斷罪', tier: 'T4', page: 0 },
     { key: 'fubuki', id: 'fubuki_blade_wind', name: '破碎刀・冰閃', short: '破碎刀', tier: 'T4', page: 0 },
     { key: 'knee', id: 'charlotte_nest', name: '膝丸・蜘蛛切', short: '膝丸', tier: 'T4', page: 0 },
+    { key: 'spear', id: 'tonbokiri_musou', name: '蜻蛉切・無雙', short: '蜻蛉切', tier: 'T4', page: 0 },
     { key: 'volcano', id: 'fire_volcano_hammer', name: '火山巨人錘', short: '火山', tier: 'T4', page: 0 },
     { key: 'staff', id: 'sage_staff', name: '賢者法杖・火', short: '賢者', tier: 'T4', page: 1 },
     { key: 'meteor', id: 'meteor_skyfall', name: '流星・天墜', short: '流星', tier: 'T4', page: 1 },
@@ -327,6 +328,8 @@
     // 火山：小火山、噴發的煙
     S.mount = times(2, (v) => sprite(80, 60, 40, 34, (g) => A.volcano(g, O, 15600 + v * 11)));
     S.smoke = sprite(50, 50, 25, 32, (g) => A.smoke(g, O, 15650));
+    // 蜻蛉切：突刺（朝右、從原點起，長 220）
+    S.thrust = times(2, (v) => sprite(250, 40, 10, 20, (g) => A.thrust(g, 220, 15810 + v * 7)));
     SPR = S;
     STATS.bake = performance.now() - t0;
   }
@@ -1520,6 +1523,59 @@
     G.balls = G.balls.filter((b) => !b.done);
   }
 
+  // ============================== 蜻蛉切・無雙（T4）：長槍直刺（觸及 220、半寬 10），最外三分之一是槍尖：×2 且必定暴擊；
+  // 移動 +20%、受傷 −20%；一刺有暴擊就召三隻雄鹿之靈（正中、左右 25°），各自直跳三下、留震盪區 ==============================
+  const SPEAR = { REACH: 220, HALF_W: 10, TIP: 1 / 3, TIP_MUL: 2, THRUST: 0.12, REC: 0.16, CD: 0.5, DMG: 54, MOVE: 0.2, GUARD: 0.2, STAG_MAX: 9, STAG_SPREAD: 0.436, STAG_MUL: 0.8, ZONE_MUL: 0.3 };
+  function spearUpdate(w, dt) {
+    const p = G.p;
+    if (w.phase === 'idle') {
+      w.cd -= dt;
+      if (w.cd > 0 || !nearestEnemy(p.x, p.y, SPEAR.REACH)) return;
+      let best = -1e9, ba = p.face;
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * TAU, b = pol(p, a, SPEAR.REACH);
+        let n = -Math.abs(angDiff(a, p.face)) * 0.05;
+        // 槍尖那段的怪算 1.5 隻，盡量讓怪落在槍尖
+        for (const e of G.enemies) if (!e.dead && segDist(e, p, b) < SPEAR.HALF_W + e.r) n += Math.hypot(e.x - p.x, e.y - p.y) > SPEAR.REACH * (1 - SPEAR.TIP) ? 1.5 : 1;
+        if (n > best) { best = n; ba = a; }
+      }
+      w.aim = ba; w.phase = 'thrust'; w.t = 0; w.hitDone = false;
+      return;
+    }
+    w.t += dt;
+    if (w.phase === 'thrust') {
+      if (!w.hitDone && w.t >= SPEAR.THRUST * 0.5) { w.hitDone = true; spearHit(w); }
+      if (w.t >= SPEAR.THRUST) { w.phase = 'rec'; w.t = 0; }
+    } else if (w.phase === 'rec' && w.t >= SPEAR.REC) { w.phase = 'idle'; w.cd = SPEAR.CD; }
+  }
+  function spearHit(w) {
+    const p = G.p, u = { x: Math.cos(w.aim), y: Math.sin(w.aim) }, tip = pol(p, w.aim, SPEAR.REACH);
+    let crit = false, tipHit = false, n = 0;
+    for (const e of G.enemies) {
+      if (e.dead) continue;
+      const d = (e.x - p.x) * u.x + (e.y - p.y) * u.y;
+      if (d < 0 || d > SPEAR.REACH + e.r || segDist(e, p, tip) > SPEAR.HALF_W + e.r) continue;
+      const inTip = d >= SPEAR.REACH * (1 - SPEAR.TIP), c = inTip || rnd() < 0.2;
+      if (c) crit = true;
+      if (inTip) tipHit = true;
+      hurt(e, SPEAR.DMG * (inTip ? SPEAR.TIP_MUL : 1) * (c ? 2 : 1), { crit: c, quiet: !c && n++ % 3 !== 0 });
+    }
+    G.fx.push({ kind: 'thrust', x: p.x, y: p.y, rot: w.aim, t: 0, life: 0.28 });
+    if (tipHit) bump('tip');
+    if (crit) summonStags(w.aim);
+  }
+  // 雄鹿之靈：正中先、再左右；場上滿 9 隻就不召
+  function summonStags(aim) {
+    const p = G.p;
+    let any = false;
+    for (const d of [0, -SPEAR.STAG_SPREAD, SPEAR.STAG_SPREAD]) {
+      if (G.stags.length >= SPEAR.STAG_MAX) break;
+      G.stags.push({ x: p.x, y: p.y, hops: 0, st: 'wait', t: 0.05, h: 0, dir: aim + d, fixed: true, dmg: SPEAR.DMG * SPEAR.STAG_MUL, zdmg: SPEAR.DMG * SPEAR.ZONE_MUL });
+      any = true;
+    }
+    if (any) bump('stagCall');
+  }
+
   // ============================== 主角受傷、倒下、衝刺 ==============================
   function contactDamage() {
     if (G.invuln > 0 || GOD) return;
@@ -1531,8 +1587,11 @@
     }
   }
   // 主角的移動速度與受傷倍率，看目前的武器
-  function moveMul() { return curKey() === 'hana' && G.w.boarT > 0 ? 1 + HANA.BOAR_MOVE : 1; }
-  function guardMul() { return 1; }
+  function moveMul() {
+    if (curKey() === 'spear') return 1 + SPEAR.MOVE;
+    return curKey() === 'hana' && G.w.boarT > 0 ? 1 + HANA.BOAR_MOVE : 1;
+  }
+  function guardMul() { return curKey() === 'spear' ? 1 - SPEAR.GUARD : 1; }
   function playerHurt(amt) {
     amt *= guardMul();
     const p = G.p;
@@ -1601,9 +1660,9 @@
     const l = Math.hypot(x, y);
     return l > 1 ? { x: x / l, y: y / l } : l < 0.12 ? { x: 0, y: 0 } : { x, y };
   }
-  const UPDATE = { axe: axeUpdate, staff: staffUpdate, knee: kneeUpdate, meteor: meteorUpdate, fubuki: fubukiUpdate, bow: bowUpdate, lantern: lanternUpdate, hana: hanaUpdate, volcano: volUpdate, mjolnir: mjUpdate };
+  const UPDATE = { axe: axeUpdate, staff: staffUpdate, knee: kneeUpdate, meteor: meteorUpdate, fubuki: fubukiUpdate, bow: bowUpdate, lantern: lanternUpdate, hana: hanaUpdate, volcano: volUpdate, mjolnir: mjUpdate, spear: spearUpdate };
   // 出手中臉朝出手的方向：膝丸只看揮的那一下，這些是 phase 不是 idle 就算
-  const BUSY = new Set(['axe', 'fubuki', 'bow', 'volcano']);
+  const BUSY = new Set(['axe', 'fubuki', 'bow', 'volcano', 'spear']);
   function busy() {
     const w = G.w, key = curKey();
     if (key === 'knee') return w.phase === 'swing';
@@ -1836,6 +1895,11 @@
       const a = w.throwT > 0 ? w.aim : right ? -0.5 : Math.PI + 0.5;
       hand = pol(p, a, 14);
       fn = G.hammers.length ? () => {} : () => A.mjolnir(ctx, pol(hand, a, 26), a + Math.PI, 15720);
+    } else if (G.weapon === WI.spear) {
+      const a = w.phase === 'idle' ? (right ? -0.35 : Math.PI + 0.35) : w.aim;
+      const push = w.phase === 'thrust' ? 16 * ease(w.t / SPEAR.THRUST) : w.phase === 'rec' ? 16 * (1 - ease(w.t / SPEAR.REC)) : 0;
+      hand = pol(p, a, 12 + push);
+      fn = () => A.spear(ctx, hand, a);
     }
     A.hero(ctx, p, hand, fn, p.step, false);
   }
@@ -1887,6 +1951,7 @@
       else if (f.kind === 'iai') put(SPR.iai[f.i], f.x, f.y, 1 - q * q, f.rot);
       else if (f.kind === 'whirl') put(SPR.whirl, f.x, f.y, q < 0.3 ? 1 : 1 - (q - 0.3) / 0.7, f.rot, 0.85 + 0.15 * ease(f.t / 0.12));
       else if (f.kind === 'vring') put(SPR.vring[f.i], f.x, f.y, q < 0.3 ? 1 : 1 - (q - 0.3) / 0.7, f.rot, 0.8 + 0.2 * ease(f.t / 0.16));
+      else if (f.kind === 'thrust') put(SPR.thrust[0], f.x, f.y, q < 0.4 ? 1 : 1 - (q - 0.4) / 0.6, f.rot);
     }
     if (G.weapon === WI.lantern && !G.dead) {
       put(SPR.lanAura, p.x, p.y, 0.2);

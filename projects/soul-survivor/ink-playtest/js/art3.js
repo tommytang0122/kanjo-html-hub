@@ -65,4 +65,22 @@
     stroke(ctx, [P(-5, -12), P(-5, 12)], { w: 2.6, a: 0.95, col: YEL, ti: 0.1, to: 0.1, dry: 0.3, seed: seed + 3, bristles: 2 });
     stroke(ctx, [P(4, -10), P(4, 10)], { w: 1.2, a: 0.8, col: PAPERW, ti: 0.1, to: 0.1, dry: 0.3, seed: seed + 4, bristles: 1, body: 1 });
   };
+
+  // ---- 蜻蛉切：長墨桿，笹穂形的寬刃留白描邊，刃根一撮朱 ----
+  ART.spear = function (ctx, hand, a) {
+    const P = along(hand, a);
+    stroke(ctx, [P(-34), P(96)], { w: 4, a: 0.95, ti: 0.04, to: 0.04, dry: 0.35, seed: 15801, bristles: 4, body: 0.85 });
+    const blade = [P(96, 0), P(104, -6), P(122, -5), P(138, 0), P(122, 5), P(104, 6)];
+    fill(ctx, blade, PAPERW, 0.95);
+    stroke(ctx, blade.concat([blade[0]]), { w: 1.8, a: 0.95, ti: 0.02, to: 0.05, dry: 0.3, seed: 15802, bristles: 2 });
+    stroke(ctx, [P(100), P(134)], { w: 1, a: 0.7, ti: 0.1, to: 0.3, dry: 0.3, seed: 15803, bristles: 1, body: 1 });
+    stroke(ctx, [P(92, 0), P(84, 4), P(78, 9)], { w: 3.4, a: 0.9, col: RED, ti: 0.05, to: 0.7, dry: 0.4, seed: 15804, bristles: 4 });
+  };
+  // ---- 突刺：一筆由粗到細的直線（朝右、從原點起），槍尖那段點白 ----
+  // 靠手的那頭乾、往槍尖越來越濃；槍尖那段（最外三分之一）墨上壓一道紙白，兩側各一絲細的飛白
+  ART.thrust = function (ctx, len, seed) {
+    stroke(ctx, [[0, 0], [len * 0.5, 0], [len, 0]], { w: 18, a: 0.72, ti: 0.05, to: 0.35, dry: 0.7, dryAt: (t) => 1 - t * 0.8, seed, bristles: 12, body: 0.45 });
+    for (const k of [-1, 1]) stroke(ctx, [[len * 0.25, k * 11], [len * 0.95, k * 6]], { w: 1.6, a: 0.5, ti: 0.3, to: 0.4, dry: 0.6, seed: seed + 2 + k, bristles: 2 });
+    stroke(ctx, [[len * (2 / 3), 0], [len * 0.99, 0]], { w: 5, a: 1, col: PAPERW, ti: 0.15, to: 0.6, dry: 0.15, seed: seed + 1, bristles: 2, body: 1 });
+  };
 })();
