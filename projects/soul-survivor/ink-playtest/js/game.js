@@ -14,7 +14,29 @@
   // 主角的血與受傷（cfg.gd：PLAYER_HP 120、HURT_INVULN 0.5、REGEN_PER_SEC 0.008、base_touch = 3.5 + 0.5 × 分鐘）
   const PLAYER_HP = 120, PLAYER_R = 13, HURT_INVULN = 0.5, REGEN = 0.008;
   const DODGE = { DIST: 180, TIME: 0.15, CD: 2 };
-  const WI = { axe: 0, staff: 1, knee: 2, meteor: 3, fubuki: 4, rai: 5, bow: 6, lantern: 7, hana: 8, volcano: 9 };
+  // 總編號＝陣列索引；頁內的順序＝陣列裡同一頁的先後。新武器照 spec §2 的順序插進來
+  const PAGES = ['近戰', '遠程'];
+  const WEAPONS = [
+    { key: 'axe', id: 'executioner_axe', name: '處刑斧', short: '處刑', tier: 'T3', page: 0 },
+    { key: 'fubuki', id: 'fubuki_blade_wind', name: '破碎刀・冰閃', short: '破碎刀', tier: 'T4', page: 0 },
+    { key: 'knee', id: 'charlotte_nest', name: '膝丸・蜘蛛切', short: '膝丸', tier: 'T4', page: 0 },
+    { key: 'volcano', id: 'fire_volcano_hammer', name: '火山巨人錘', short: '火山', tier: 'T4', page: 0 },
+    { key: 'staff', id: 'fire_staff', name: '火法杖', short: '法杖', tier: 'T3', page: 1 },
+    { key: 'meteor', id: 'meteor_skyfall', name: '流星・天墜', short: '流星', tier: 'T4', page: 1 },
+    { key: 'bow', id: 'swallow_flock', name: '歸燕・群翔', short: '歸燕', tier: 'T4', page: 1 },
+    { key: 'lantern', id: 'ghost_lantern_parade', name: '鬼燈・百鬼夜行', short: '鬼燈', tier: 'T4', page: 1 },
+    { key: 'hana', id: 'hanafuda_hanami', name: '花札・花見酒', short: '花札', tier: 'T4', page: 1 },
+  ];
+  const WI = {};
+  WEAPONS.forEach((w, i) => { WI[w.key] = i; });
+  const curKey = () => WEAPONS[G.weapon].key;
+  // 數字鍵目前對哪一頁（不存在 G 裡：重來不換頁）
+  let uiPage = 0;
+  function weaponAt(page, slot) {
+    const list = [];
+    WEAPONS.forEach((w, i) => { if (w.page === page) list.push(i); });
+    return slot < list.length ? list[slot] : -1;
+  }
   const { pol, dist, FALL } = A;
   const rnd = Math.random;
   const angTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
@@ -263,14 +285,7 @@
     // 吹雪：冰刀波（朝右烘，畫的時候轉）、碎冰（半徑 200）
     S.crescent = times(3, (v) => sprite(48, 82, 32, 41, (g) => TR.crescent(g, O, 0, 'ice', 6500 + v * 10)));
     S.iceBurst = times(2, (v) => sprite(440, 440, 220, 220, (g) => TR.area(g, O, 200, 'ice', 6100 + v * 13)));
-    // 雷切：電痕（長 260、朝右）、兩道刀光、落雷的圈
-    S.strip = times(2, (v) => sprite(300, 92, 20, 46, (g) => TR.strip(g, O, { x: 260, y: 0 }, 30, 'thunder', 7100 + v * 9)));
-    S.raiStreak = sprite(300, 40, 20, 20, (g) => {
-      for (const [off, kk] of [[-6, 0], [6, 1]]) {
-        K.stroke(g, [[0, off], [260, off]], { w: 6, a: 0.4, ti: 0.6, to: 0.15, dry: 0.6, dryAt: (t) => 1 - t, seed: 7250 + kk, bristles: 5, body: 0.3 });
-        K.stroke(g, [[0, off], [260, off]], { w: 2.6, a: 0.95, col: '255,252,242', ti: 0.6, to: 0.15, dry: 0.3, dryAt: (t) => 1 - t, seed: 7260 + kk, bristles: 2, body: 1 });
-      }
-    });
+    // 落雷的圈（妙爾尼爾用）
     S.tRing = times(2, (v) => sprite(236, 236, 118, 118, (g) => TR.ring(g, O, 90, 'thunder', 7300 + v * 11)));
     // 歸燕：箭（朝右、箭頭在原點）、燕子兩個翅膀位置、命中爆炸的墨圈
     S.arrow = sprite(62, 22, 50, 11, (g) => A.arrow(g, O, 0, 3400));
@@ -295,23 +310,12 @@
   }
 
   // ============================== 狀態 ==============================
-  const WEAPONS = [
-    { id: 'executioner_axe', name: '處刑斧', tier: 'T3' },
-    { id: 'fire_staff', name: '火法杖', tier: 'T3' },
-    { id: 'charlotte_nest', name: '膝丸・蜘蛛切', tier: 'T4' },
-    { id: 'meteor_skyfall', name: '流星錘・天墜', tier: 'T4' },
-    { id: 'fubuki_blade_wind', name: '吹雪・刃風', tier: 'T4' },
-    { id: 'raikiri_chidori', name: '雷切・千鳥', tier: 'T4' },
-    { id: 'swallow_flock', name: '歸燕・群翔', tier: 'T4' },
-    { id: 'ghost_lantern_parade', name: '鬼燈・百鬼夜行', tier: 'T4' },
-    { id: 'hanafuda_hanami', name: '花札・花見酒', tier: 'T4' },
-    { id: 'fire_volcano_hammer', name: '火山巨人錘', tier: 'T4' },
-  ];
   // 各武器自己的場上物件：換武器、重來時清掉
-  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'trails', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls'];
+  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls'];
   let G = null;
   function newGame() {
     const weapon = G ? G.weapon : clamp(+(QS.get('w') || 0) | 0, 0, WEAPONS.length - 1);
+    uiPage = WEAPONS[weapon].page;
     G = {
       t: 0, p: { x: 0, y: 0, face: -0.4, moveFace: -0.4, step: 0, moving: false },
       enemies: [], herds: [], souls: [], decals: [], fx: [], nums: [],
@@ -326,11 +330,13 @@
   }
   function newWeaponState() { return { phase: 'idle', t: 0, cd: 0.3, aim: G ? G.p.face : 0, volley: 0, spin: 0, dir: 1, count: 0, extra: 0, glow: 0, boarT: 0, round: [], showT: 0, throws: 0 }; }
   function setWeapon(i) {
-    if (!G || i === G.weapon || i < 0 || i >= WEAPONS.length) return;
-    G.weapon = i;
-    G.w = newWeaponState();
-    for (const f of FIELD) G[f] = [];
-    if (G.dash && G.dash.kind === 'rai') G.dash = null;
+    if (!G || i < 0 || i >= WEAPONS.length) return;
+    uiPage = WEAPONS[i].page;
+    if (i !== G.weapon) {
+      G.weapon = i;
+      G.w = newWeaponState();
+      for (const f of FIELD) G[f] = [];
+    }
     updateButtons();
   }
   function mkE(kind, x, y, o) {
@@ -926,64 +932,13 @@
     return rest;
   }
 
-  // ============================== 6. 雷切・千鳥（T4）：雙持短刀；每第三次出手往怪最多的方向衝刺斬 260，
-  // 沿路的怪麻痺、留一條電痕（2 秒），衝到底落雷（半徑 90） ==============================
-  const RAI = { REACH: 72, HALF: 0.85, SWING: 0.12, CD: 0.36, DMG: 40, EVERY: 3, DIST: 260, TIME: 0.18, WIDTH: 40, INV: 0.3, SHOCK: 0.6, DASH_DMG: 100, TRAIL_LIFE: 2, TRAIL_W: 30, TRAIL_TICK: 0.25, TRAIL_DMG: 15, BOLT_R: 90, BOLT_DMG: 75 };
-  function raiUpdate(w, dt) {
-    const p = G.p;
-    if (w.phase === 'idle') {
-      w.cd -= dt;
-      if (w.cd > 0 || G.dash || !nearestEnemy(p.x, p.y, RAI.REACH + 6)) return;
-      w.count++;
-      if (w.count >= RAI.EVERY) { w.count = 0; raiDash(w); return; }
-      w.aim = bestAim(RAI.REACH, RAI.HALF, p.face);
-      w.phase = 'swing'; w.t = 0; w.hitDone = false;
-      return;
-    }
-    w.t += dt;
-    if (w.phase === 'swing') {
-      if (!w.hitDone && w.t >= RAI.SWING * 0.5) { w.hitDone = true; for (const e of sectorTargets(RAI.REACH, w.aim, RAI.HALF)) hit(e, RAI.DMG); }
-      if (w.t >= RAI.SWING + 0.08) { w.phase = 'idle'; w.cd = RAI.CD; }
-    } else if (w.phase === 'dash' && !G.dash) { w.phase = 'idle'; w.cd = RAI.CD; }
-  }
-  function raiDash(w) {
-    const p = G.p;
-    let best = -1e9, ba = p.face;
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * TAU, b = pol(p, a, RAI.DIST);
-      let n = -Math.abs(angDiff(a, p.face)) * 0.05;
-      for (const e of G.enemies) if (!e.dead && segDist(e, p, b) < RAI.WIDTH + e.r) n++;
-      if (n > best) { best = n; ba = a; }
-    }
-    const from = { x: p.x, y: p.y }, to = pol(p, ba, RAI.DIST);
-    w.aim = ba; w.phase = 'dash'; w.t = 0;
-    G.dash = { from, to, t: 0, T: RAI.TIME, kind: 'rai', ang: ba, gt: 0 };
-    G.invuln = Math.max(G.invuln, RAI.TIME + RAI.INV);
-    for (const e of G.enemies) if (!e.dead && segDist(e, from, to) < RAI.WIDTH + e.r) { if (!hit(e, RAI.DASH_DMG)) shock(e, RAI.SHOCK); }
-    G.trails.push({ a: from, b: to, ang: ba, t: 0, tick: RAI.TRAIL_TICK, v: pick(2) });
-    if (G.trails.length > 8) G.trails.shift();
-    G.fx.push({ kind: 'streak', x: from.x, y: from.y, rot: ba, t: 0, life: 0.45 });
-    G.shake = Math.max(G.shake, 3);
-  }
-  function chidoriBolt(c) {
+  // 落雷的畫面（妙爾尼爾的雷柱用）：從上方 430 劈下來的閃電＋地上的雷圈
+  function boltFx(c) {
     const r = U.rng(pick(100000));
     const pts = [];
     for (let i = 0; i <= 9; i++) { const t = i / 9; pts.push([c.x + 46 * (1 - t) + (i === 0 || i === 9 ? 0 : (r() - 0.5) * 40), c.y - 430 * (1 - t)]); }
     G.fx.push({ kind: 'bolt', x: c.x, y: c.y, pts, t: 0, life: 0.3, seed: pick(999) });
     G.fx.push({ kind: 'tring', x: c.x, y: c.y, t: 0, life: 0.5, v: pick(2), rot: rnd() * TAU });
-    for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - c.x, e.y - c.y) < RAI.BOLT_R + e.r * 0.5) { if (!hit(e, RAI.BOLT_DMG)) shock(e, RAI.SHOCK); }
-    G.shake = Math.max(G.shake, 6);
-    G.hitstop = Math.max(G.hitstop, 0.04);
-  }
-  function updateTrails(dt) {
-    for (const tr of G.trails) {
-      tr.t += dt;
-      tr.tick -= dt;
-      if (tr.tick > 0) continue;
-      tr.tick += RAI.TRAIL_TICK;
-      for (const e of G.enemies) if (!e.dead && segDist(e, tr.a, tr.b) < RAI.TRAIL_W + e.r * 0.5) hurt(e, RAI.TRAIL_DMG, { quiet: true });
-    }
-    G.trails = G.trails.filter((tr) => tr.t < RAI.TRAIL_LIFE);
   }
 
   // ============================== 7. 歸燕・群翔（T4）：金屬長弓；箭穿透兩隻、每一下炸一圈（半徑 50）；
@@ -1377,7 +1332,7 @@
     G.invuln = Math.max(G.invuln, DODGE.TIME + 0.05);
     G.dodgeCd = DODGE.CD;
   }
-  // 衝刺中：照直線移過去，一路留淡墨的殘影；雷切衝到底落雷
+  // 衝刺中：照直線移過去，一路留淡墨的殘影
   function updateDash(dt) {
     const d = G.dash, p = G.p;
     d.t += dt;
@@ -1388,7 +1343,7 @@
     p.moving = true; p.step += dt * 20;
     if (d.kind === 'dodge') p.moveFace = d.ang;
     if (d.gt >= 0.03) { d.gt = 0; G.fx.push({ kind: 'ghost', x: p.x, y: p.y, t: 0, life: 0.4 }); }
-    if (q >= 1) { G.dash = null; if (d.kind === 'rai') chidoriBolt(d.to); }
+    if (q >= 1) G.dash = null;
   }
 
   // ============================== 更新 ==============================
@@ -1405,13 +1360,14 @@
     const l = Math.hypot(x, y);
     return l > 1 ? { x: x / l, y: y / l } : l < 0.12 ? { x: 0, y: 0 } : { x, y };
   }
-  // 出手中臉朝出手的方向
+  const UPDATE = { axe: axeUpdate, staff: staffUpdate, knee: kneeUpdate, meteor: meteorUpdate, fubuki: fubukiUpdate, bow: bowUpdate, lantern: lanternUpdate, hana: hanaUpdate, volcano: volUpdate };
+  // 出手中臉朝出手的方向：膝丸只看揮的那一下，這些是 phase 不是 idle 就算
+  const BUSY = new Set(['axe', 'fubuki', 'bow', 'volcano']);
   function busy() {
-    const w = G.w, i = G.weapon;
-    if (i === WI.knee) return w.phase === 'swing';
-    return [WI.axe, WI.fubuki, WI.rai, WI.bow, WI.volcano].includes(i) && w.phase !== 'idle';
+    const w = G.w, key = curKey();
+    if (key === 'knee') return w.phase === 'swing';
+    return BUSY.has(key) && w.phase !== 'idle';
   }
-  const WEAPON_UPDATE = [axeUpdate, staffUpdate, kneeUpdate, meteorUpdate, fubukiUpdate, raiUpdate, bowUpdate, lanternUpdate, hanaUpdate, volUpdate];
   function updateEnemies(dt) {
     const p = G.p;
     let nBase = 0;
@@ -1498,7 +1454,7 @@
         p.moving = Math.hypot(mv.x, mv.y) > 0.05;
         if (p.moving) { p.step += dt * 13; p.moveFace = Math.atan2(mv.y, mv.x); } else p.step = 0;
       }
-      WEAPON_UPDATE[G.weapon](G.w, dt);
+      UPDATE[curKey()](G.w, dt);
       p.face = busy() ? G.w.aim : p.moveFace;
     } else G.deadT += dt;
     updateEnemies(dt);
@@ -1508,7 +1464,6 @@
     updateSpiders(dt);
     updateGrounds(dt);
     updateCrescents(dt);
-    updateTrails(dt);
     updateArrows(dt);
     updateWisps(dt);
     updateSeekers(dt);
@@ -1581,7 +1536,7 @@
     const p = G.p, w = G.w;
     const right = Math.cos(p.face) >= 0;
     let hand, fn;
-    if (G.weapon === 0) {
+    if (G.weapon === WI.axe) {
       let a;
       if (w.phase === 'raise') a = lerpAng(w.from, w.aim - 1.75, ease(w.t / AXE.RAISE));
       else if (w.phase === 'drop') a = w.aim - 1.75 * (1 - w.t / AXE.DROP);
@@ -1590,11 +1545,11 @@
       else a = axeRest(right);
       hand = pol(p, a, 14);
       fn = () => A.axe(ctx, hand, a, true, w.phase === 'hold' || w.phase === 'drop');
-    } else if (G.weapon === 1) {
+    } else if (G.weapon === WI.staff) {
       const pose = staffPose(p, w);
       hand = pose.hand;
       fn = () => A.staff(ctx, pose.hand, pose.sa, pose.charge);
-    } else if (G.weapon === 2) {
+    } else if (G.weapon === WI.knee) {
       let a = right ? 0.75 : Math.PI - 0.75;
       if (w.phase === 'swing') a = w.aim - KNEE.HALF + 2 * KNEE.HALF * ease(w.t / KNEE.SWING);
       hand = pol(p, a, 14);
@@ -1606,20 +1561,6 @@
       const a = fubukiBlade(p, w);
       hand = pol(p, a, 14);
       fn = () => A.katana(ctx, hand, a, FUB.BLADE);
-    } else if (G.weapon === WI.rai) {
-      let a1, a2;
-      if (w.phase === 'swing') {
-        const q = ease(w.t / RAI.SWING);
-        a1 = w.aim - RAI.HALF + 1.4 * RAI.HALF * q;
-        a2 = w.aim + RAI.HALF - 1.4 * RAI.HALF * q;
-      } else { a1 = p.face - 0.7; a2 = p.face + 0.9; }
-      hand = pol(p, a1, 14);
-      const h2 = pol(p, a2, 13);
-      fn = () => {
-        K.stroke(ctx, [[p.x - 2, p.y - 2], [(p.x + h2.x) / 2, (p.y + h2.y) / 2 + 1], [h2.x, h2.y]], { w: 3.2, a: 0.95, ti: 0.1, to: 0.2, dry: 0.2, seed: 7500 + A.seedOff, bristles: 3 });
-        A.twinDagger(ctx, hand, a1 + 0.15, 7510);
-        A.twinDagger(ctx, h2, a2 - 0.15, 7520);
-      };
     } else if (G.weapon === WI.bow) {
       const a = w.phase === 'idle' ? p.face : w.aim;
       hand = pol(p, a, 14);
@@ -1636,7 +1577,7 @@
       const a = w.throwT > 0 ? w.aim : right ? -0.2 : Math.PI + 0.2;
       hand = pol(p, a, w.throwT > 0 ? 18 : 14);
       fn = () => A.card(ctx, hand.x + 3, hand.y - 2, 0.5, null, 0.7);
-    } else {
+    } else if (G.weapon === WI.volcano) {
       let a;
       const rest = volRest(right);
       if (w.phase === 'raise') a = lerpAng(w.from, w.aim - 1.75, ease(w.t / VOL.RAISE));
@@ -1688,8 +1629,7 @@
       put(SPR.fireG[g.v], g.x, g.y, Math.min(1, g.t / 0.12) * (g.t > g.life - 0.5 ? (g.life - g.t) / 0.5 : 1));
     }
     for (const w of G.webs) put(SPR.web[w.v], w.x, w.y, Math.min(1, w.t / 0.15) * (w.t > w.life - 0.6 ? (w.life - w.t) / 0.6 : 1), w.rot);
-    // 地上：雷切的電痕、鹿的震盪區、碎冰、火山的三圈、鬼燈的光環
-    for (const tr of G.trails) put(SPR.strip[tr.v], tr.a.x, tr.a.y, Math.min(1, tr.t / 0.08) * (tr.t > RAI.TRAIL_LIFE - 0.5 ? (RAI.TRAIL_LIFE - tr.t) / 0.5 : 1), tr.ang);
+    // 地上：鹿的震盪區、碎冰、火山的三圈、鬼燈的光環
     for (const z of G.zones) put(SPR.stagZone[z.v], z.x, z.y, Math.min(1, z.t / 0.15) * (z.t > HANA.ZONE_LIFE - 0.6 ? (HANA.ZONE_LIFE - z.t) / 0.6 : 1));
     for (const f of G.fx) {
       const q = f.t / f.life;
@@ -1772,7 +1712,6 @@
       else if (f.kind === 'iring') put(SPR.iring[f.v], f.x, f.y, 1 - q * q, f.rot, f.sc * (0.75 + 0.25 * ease(f.t / 0.1)));
       else if (f.kind === 'fring') put(SPR.fireRing[f.v], f.x, f.y, 1 - q * q, f.rot, 1.2 * (0.8 + 0.2 * ease(f.t / 0.1)));
       else if (f.kind === 'tring') put(SPR.tRing[f.v], f.x, f.y, 1 - q * q, f.rot, 0.8 + 0.2 * ease(f.t / 0.1));
-      else if (f.kind === 'streak') put(SPR.raiStreak, f.x, f.y, q < 0.3 ? 1 : 1 - (q - 0.3) / 0.7, f.rot);
       else if (f.kind === 'ghost') put(SPR.ghost, f.x, f.y, 1 - q);
     }
     // 鹿的震盪區上面：雄鹿之靈（跳起來時影子留在地上）
@@ -1850,14 +1789,6 @@
       const a0 = w.aim - w.dir * FUB.HALF;
       ctx.globalAlpha = w.phase === 'rec' ? 1 - w.t / 0.16 : 1;
       TR.sweep(ctx, p, a0, a0 + 2 * w.dir * FUB.HALF * Math.max(0.15, ease(q)), FUB.REACH, 44, 6600 + A.seedOff);
-      ctx.globalAlpha = 1;
-    }
-    if (!G.dead && G.weapon === WI.rai && w.phase === 'swing') {
-      const q = Math.min(1, w.t / RAI.SWING);
-      ctx.globalAlpha = w.t > RAI.SWING ? Math.max(0, 1 - (w.t - RAI.SWING) / 0.08) : 1;
-      const e = Math.max(0.15, ease(q));
-      TR.sweep(ctx, p, w.aim - RAI.HALF, w.aim - RAI.HALF + 1.6 * RAI.HALF * e, RAI.REACH, 22, 7600 + A.seedOff);
-      TR.sweep(ctx, p, w.aim + RAI.HALF, w.aim + RAI.HALF - 1.6 * RAI.HALF * e, RAI.REACH - 8, 18, 7610 + A.seedOff);
       ctx.globalAlpha = 1;
     }
     if (G.dead) put(SPR.hat, G.hat.x, G.hat.y, Math.min(1, G.deadT / 0.2), G.hat.rot);
@@ -1956,6 +1887,16 @@
     ctx.fillStyle = `rgba(${INKC},${ready ? 0.85 : 0.3})`;
     ctx.fillText('衝刺', dx, 78);
     if (!ready) ctx.fillRect(dx, 82, 28 * (1 - G.dodgeCd / DODGE.CD), 2);
+    // 換頁：Tab 近戰／遠程，目前那一頁深
+    let px = dx + ctx.measureText('衝刺').width + 18;
+    ctx.fillStyle = `rgba(${INKC},0.45)`;
+    ctx.fillText('Tab', px, 78);
+    px += ctx.measureText('Tab').width + 6;
+    PAGES.forEach((name, i) => {
+      ctx.fillStyle = `rgba(${INKC},${i === uiPage ? 0.9 : 0.3})`;
+      ctx.fillText(name, px, 78);
+      px += ctx.measureText(name).width + 6;
+    });
     ctx.restore();
     if (touch) {
       const r = stage.getBoundingClientRect();
@@ -2045,7 +1986,8 @@
   window.addEventListener('keydown', (e) => {
     const kk = e.key.toLowerCase();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(kk)) e.preventDefault();
-    if (kk >= '0' && kk <= '9') setWeapon(kk === '0' ? 9 : +kk - 1);
+    if (kk === 'tab') { e.preventDefault(); uiPage = 1 - uiPage; updateButtons(); if (ready && (!started || paused)) render(); return; }
+    if (kk >= '1' && kk <= '8') { const i = weaponAt(uiPage, +kk - 1); if (i >= 0) setWeapon(i); }
     if (!started || paused) {
       if (ready && (kk === ' ' || kk === 'enter')) start();
       else if (ready && kk === 'r' && G.dead) restart();
@@ -2070,8 +2012,21 @@
   document.addEventListener('pointercancel', endTouch);
 
   const bar = document.getElementById('bar');
+  PAGES.forEach((name, pg) => {
+    const grp = document.getElementById(`wpn${pg}`);
+    grp.innerHTML = `<span class="lab" data-page="${pg}">${name}</span>`;
+    let slot = 0;
+    WEAPONS.forEach((w, i) => {
+      if (w.page !== pg) return;
+      const b = document.createElement('button');
+      b.dataset.w = String(i);
+      b.textContent = `${++slot} ${w.short}`;
+      grp.appendChild(b);
+    });
+  });
   function updateButtons() {
     bar.querySelectorAll('button[data-w]').forEach((b) => b.setAttribute('aria-pressed', String(G && +b.dataset.w === G.weapon)));
+    bar.querySelectorAll('.lab[data-page]').forEach((l) => l.classList.toggle('cur', +l.dataset.page === uiPage));
     bar.querySelectorAll('button[data-d]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.d === SET.density)));
     bar.querySelectorAll('button[data-b]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.b === '1') === SET.boil)));
     bar.querySelectorAll('button[data-i]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.i === SET.ink)));
@@ -2099,7 +2054,7 @@
     try {
       await Promise.race([
         Promise.allSettled([
-          document.fonts.load(`400 20px "Yuji Syuku"`, '0123456789:場上隻處刑斧火法杖膝丸蜘蛛切流星錘天墜T34十八級／吹雪刃風雷千鳥歸燕群翔鬼燈百夜行花札見酒山巨人衝刺'),
+          document.fonts.load(`400 20px "Yuji Syuku"`, `0123456789:場上隻T34／衝刺Tab${PAGES.join('')}${WEAPONS.map((w) => w.name + w.tier).join('')}`),
           document.fonts.load('700 20px "Noto Serif TC"', '斬'),
         ]),
         sleep(6000),
@@ -2116,7 +2071,7 @@
     requestAnimationFrame(frame);
   }
   window.__PLAY = {
-    get G() { return G; }, get ready() { return ready; }, get page() { return 0; }, SET, STATS, WEAPONS, setWeapon, start, pause, dodge, restart, get k() { return k; },
+    get G() { return G; }, get ready() { return ready; }, get page() { return uiPage; }, SET, STATS, WEAPONS, setWeapon, start, pause, dodge, restart, get k() { return k; },
     // 固定步長跑 sec 秒的模擬，每 0.5 秒畫一張（畫圖的錯誤也要抓得到）
     sim(sec) { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { update(1 / 60); if (i % 30 === 29) render(); } render(); },
     dbg: { playCard, hanami, hurt: playerHurt },

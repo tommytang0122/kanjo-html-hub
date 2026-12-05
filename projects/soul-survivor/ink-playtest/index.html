@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>水墨試玩（D 版）</title>
-<meta name="description" content="Soul Survivor 04 水墨風組合版 D 的瀏覽器試玩：十把神器武器（處刑斧、火法杖、膝丸、流星錘、吹雪、雷切、歸燕、鬼燈、花札、火山巨人錘），最多 200 隻怪，主角會受傷、會倒下。丟棄式原型，數值不是遊戲的平衡。">
+<meta name="description" content="Soul Survivor 04 水墨風組合版 D 的瀏覽器試玩：十五把神器武器，分近戰（處刑・斷罪、破碎刀・冰閃、膝丸・蜘蛛切、死神之鐮、蜻蛉切・無雙、鼓神・雷鳴、火山巨人錘）與遠程（賢者法杖・火、流星・天墜、妙爾尼爾、梨花針・毒雨、風神・龍捲、歸燕・群翔、鬼燈・百鬼夜行、花札・花見酒）兩頁，最多 200 隻怪，主角會受傷、會倒下。丟棄式原型，數值不是遊戲的平衡。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@700&family=Yuji+Syuku&display=swap">
@@ -37,6 +37,7 @@
   #bar { width: 100%; max-width: 1200px; box-sizing: border-box; padding: 8px 12px 12px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; justify-content: center; }
   .grp { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .lab { color: var(--muted); font-size: 12.5px; margin-right: 2px; }
+  .lab.cur { color: var(--on); font-weight: 700; }
   #bar button { font: inherit; font-size: 13.5px; min-height: 34px; padding: 4px 11px; border-radius: 6px; border: 1px solid var(--line); background: var(--btn); color: var(--btn-fg); cursor: pointer; }
   #bar button[aria-pressed="true"] { background: var(--on); color: var(--on-fg); border-color: var(--on); font-weight: 700; }
   #bar button:focus-visible, #go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -55,7 +56,7 @@
 <body>
 <div id="head">
   <b>水墨試玩（D 版）</b>
-  <span>WASD／方向鍵移動 · 空白鍵衝刺 · 1–9、0 換武器 · R 重來 · Esc 暫停 · 手機：按住畫面拖動，另一根手指點一下衝刺（橫放比較好玩）</span>
+  <span>WASD／方向鍵移動 · 空白鍵衝刺 · Tab 換頁（近戰／遠程）· 1–8 換武器 · R 重來 · Esc 暫停 · 手機：按住畫面拖動，另一根手指點一下衝刺（橫放比較好玩）</span>
 </div>
 <div id="main">
 <div id="stage">
@@ -70,19 +71,8 @@
   </div>
 </div>
 <div id="bar">
-  <div class="grp" role="group" aria-label="武器">
-    <span class="lab">武器</span>
-    <button data-w="0">1 處刑斧</button>
-    <button data-w="1">2 火法杖</button>
-    <button data-w="2">3 膝丸</button>
-    <button data-w="3">4 流星錘</button>
-    <button data-w="4">5 吹雪</button>
-    <button data-w="5">6 雷切</button>
-    <button data-w="6">7 歸燕</button>
-    <button data-w="7">8 鬼燈</button>
-    <button data-w="8">9 花札</button>
-    <button data-w="9">0 火山</button>
-  </div>
+  <div class="grp" id="wpn0" role="group" aria-label="近戰武器"></div>
+  <div class="grp" id="wpn1" role="group" aria-label="遠程武器"></div>
   <div class="grp" role="group" aria-label="怪的數量上限">
     <span class="lab">怪</span>
     <button data-d="50">50</button>
@@ -113,6 +103,7 @@
 <script src="js/splash.js"></script>
 <script src="js/art.js"></script>
 <script src="js/art2.js"></script>
+<script src="js/art3.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>
