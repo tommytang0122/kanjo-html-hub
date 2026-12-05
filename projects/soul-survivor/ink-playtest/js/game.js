@@ -220,6 +220,8 @@
     S.poisonO = times(3, (v) => mark('markOver', 'poison', 12300 + v * 7));
     S.burnU = times(3, (v) => mark('markUnder', 'burn', 2300 + v * 7));
     S.burnO = times(3, (v) => mark('markOver', 'burn', 2400 + v * 7));
+    S.bleedU = times(3, (v) => sprite(60, 60, 30, 30, (g) => A.bleedMark(g, E11, true, 15100 + v * 7)));
+    S.bleedO = times(3, (v) => sprite(60, 60, 30, 30, (g) => A.bleedMark(g, E11, false, 15200 + v * 7)));
     // 魂：D＝B2 的發光魂；拖尾用同色的光點
     S.soul = times(5, (c) => sprite(64, 64, 32, 32, (g) => TR.souls(g, { souls: [{ x: 0, y: 0, color: c, size: 5, flying: false }] })));
     S.glow = times(5, (c) => sprite(36, 36, 18, 18, (g) => {
@@ -342,7 +344,7 @@
   function mkE(kind, x, y, o) {
     return {
       id: G.nextId++, kind, x, y, r: o.r, hp: o.hp, maxHp: o.hp, speed: o.speed, color: o.color, herd: o.herd || null, elite: kind === 'leader',
-      v: pick(3), ph: rnd(), wob: rnd() * TAU, face: 0, flash: 0, poison: 0, poisonT: 0, poisonTick: 0.5, burnT: 0, burnTick: 0.5, slowT: 0, stunT: 0,
+      v: pick(3), ph: rnd(), wob: rnd() * TAU, face: 0, flash: 0, poison: 0, poisonT: 0, poisonTick: 0.5, bleed: 0, bleedT: 0, bleedTick: 0.5, burnT: 0, burnTick: 0.5, slowT: 0, stunT: 0,
       chillT: 0, freezeT: 0, shockT: 0, kx: 0, ky: 0, dead: false,
     };
   }
@@ -405,13 +407,23 @@
     if (G.weapon === WI.knee && e.poison > 0) spawnSpider(e);
     if (G.weapon === WI.lantern && e.burnT > 0) spawnWisp(e);
   }
-  function addPoison(e, n) { e.poison = Math.min(8, e.poison + n); e.poisonT = 3; }
+  function addPoison(e, n) { e.poison = Math.min(10, e.poison + n); e.poisonT = 3; }
+  // 流血（死神之鐮用）：每 0.5 秒扣 2 × 層數（拿著死神之鐮 ×2），3 秒沒補就清掉，上限 12
+  const BLEED = { TICK: 0.5, DMG: 2, TIME: 3, CAP: 12 };
+  function addBleed(e, n) { if (e.dead) return; e.bleed = Math.min(BLEED.CAP, e.bleed + n); e.bleedT = BLEED.TIME; }
+  function bleedMul() { return curKey() === 'reaper' ? 2 : 1; }
   function tickStatus(e, dt) {
     if (e.poison > 0) {
       e.poisonT -= dt;
       e.poisonTick -= dt;
       if (e.poisonTick <= 0) { e.poisonTick += 0.5; hurt(e, 2.5 * e.poison, { dot: true }); }
       if (e.poisonT <= 0) e.poison = 0;
+    }
+    if (e.bleed > 0) {
+      e.bleedT -= dt;
+      e.bleedTick -= dt;
+      if (e.bleedTick <= 0) { e.bleedTick += BLEED.TICK; hurt(e, BLEED.DMG * e.bleed * bleedMul(), { dot: true }); }
+      if (e.bleedT <= 0) e.bleed = 0;
     }
     if (e.burnT > 0) {
       e.burnT -= dt;
@@ -1115,7 +1127,7 @@
       G.waves.push({ x: p.x, y: p.y, R: HANA.BOAR_R, T: 0.22, life: 0.5, t: 0, dmg: HANA.BOAR_DMG, hit: new Set(), spr: 'wave150' });
       G.fx.push({ kind: 'heal', t: 0, life: 0.6 });
     } else if (kind === 'deer') {
-      if (G.stags.length < HANA.STAG_MAX) G.stags.push({ x: p.x, y: p.y, hops: 0, st: 'wait', t: 0.08, h: 0, dir: p.face });
+      if (G.stags.length < HANA.STAG_MAX) G.stags.push({ x: p.x, y: p.y, hops: 0, st: 'wait', t: 0.08, h: 0, dir: p.face, fixed: false, dmg: HANA.STAG_DMG, zdmg: HANA.ZONE_DMG });
     } else {
       const base = rnd() * TAU;
       for (let i = 0; i < 2; i++) if (G.flies.length < HANA.FLY_MAX) G.flies.push({ ang: base + i * Math.PI, t: 0, cd: 0.3 + i * 0.4, x: p.x, y: p.y, rot: 0 });
@@ -1164,9 +1176,12 @@
       if (s.st === 'wait') {
         s.t -= dt;
         if (s.t <= 0) {
-          const tg = nearestEnemy(s.x, s.y, 420);
-          const a = tg ? angTo(s, tg) : rnd() * TAU;
-          const d = tg ? clamp(dist(s, tg), 50, HANA.STAG_HOP) : HANA.STAG_HOP;
+          let a = s.dir, d = HANA.STAG_HOP;
+          if (!s.fixed) {
+            const tg = nearestEnemy(s.x, s.y, 420);
+            a = tg ? angTo(s, tg) : rnd() * TAU;
+            d = tg ? clamp(dist(s, tg), 50, HANA.STAG_HOP) : HANA.STAG_HOP;
+          }
           s.from = { x: s.x, y: s.y }; s.to = pol(s, a, d); s.dir = a; s.st = 'hop'; s.t = 0;
         }
         continue;
@@ -1181,10 +1196,10 @@
       addDecal('starHit', s.x, s.y, { a0: 0.5, a1: 0.16, settle: 0.5 });
       G.fx.push({ kind: 'iring', x: s.x, y: s.y, t: 0, life: 0.35, v: pick(3), rot: rnd() * TAU, sc: 2 });
       let i = 0;
-      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - s.x, e.y - s.y) < HANA.STAG_R + e.r * 0.5) hit(e, HANA.STAG_DMG, { quiet: i++ % 3 !== 0 });
+      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - s.x, e.y - s.y) < HANA.STAG_R + e.r * 0.5) hit(e, s.dmg, { quiet: i++ % 3 !== 0 });
       G.shake = Math.max(G.shake, 2);
       if (++s.hops >= HANA.STAG_HOPS) {
-        G.zones.push({ x: s.x, y: s.y, t: 0, tick: HANA.ZONE_TICK, v: pick(2) });
+        G.zones.push({ x: s.x, y: s.y, t: 0, tick: HANA.ZONE_TICK, v: pick(2), dmg: s.zdmg }); if (G.zones.length > 12) G.zones.shift();
         s.st = 'fade'; s.t = 0;
       } else { s.st = 'wait'; s.t = 0.12; }
     }
@@ -1194,7 +1209,7 @@
       z.tick -= dt;
       if (z.tick > 0) continue;
       z.tick += HANA.ZONE_TICK;
-      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - z.x, e.y - z.y) < HANA.ZONE_R + e.r * 0.5) hurt(e, HANA.ZONE_DMG, { quiet: true });
+      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - z.x, e.y - z.y) < HANA.ZONE_R + e.r * 0.5) hurt(e, z.dmg, { quiet: true });
     }
     G.zones = G.zones.filter((z) => z.t < HANA.ZONE_LIFE);
   }
@@ -1293,7 +1308,11 @@
       return;
     }
   }
+  // 主角的移動速度與受傷倍率，看目前的武器
+  function moveMul() { return curKey() === 'hana' && G.w.boarT > 0 ? 1 + HANA.BOAR_MOVE : 1; }
+  function guardMul() { return 1; }
   function playerHurt(amt) {
+    amt *= guardMul();
     const p = G.p;
     G.invuln = HURT_INVULN; G.blinkT = HURT_INVULN; G.hurtT = 0.35;
     G.hp -= amt;
@@ -1399,7 +1418,7 @@
       const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
       e.face = Math.atan2(dy, dx);
       if (d > e.r + 8 && !G.dead) { const v = e.speed * mul * dt; e.x += (dx / d) * v; e.y += (dy / d) * v; }
-      if (d > 1100) { const q = perimeter(); e.x = p.x + q.x; e.y = p.y + q.y; e.poison = 0; e.burnT = 0; }
+      if (d > 1100) { const q = perimeter(); e.x = p.x + q.x; e.y = p.y + q.y; e.poison = 0; e.bleed = 0; e.burnT = 0; }
     }
     G.herds = G.herds.filter((h) => h.travel <= 1900);
     separate();
@@ -1448,7 +1467,7 @@
       if (G.dash) updateDash(dt);
       else {
         const mv = moveVec();
-        const sp = PLAYER_SPEED * (G.weapon === WI.hana && G.w.boarT > 0 ? 1 + HANA.BOAR_MOVE : 1);
+        const sp = PLAYER_SPEED * moveMul();
         p.x += mv.x * sp * dt;
         p.y += mv.y * sp * dt;
         p.moving = Math.hypot(mv.x, mv.y) > 0.05;
@@ -1655,6 +1674,7 @@
       const sc = e.r / 11;
       if (e.poison > 0) put(SPR.poisonU[e.v], e.x, e.y, null, 0, sc);
       if (e.burnT > 0) put(SPR.burnU[e.v], e.x, e.y, null, 0, sc);
+      if (e.bleed > 0) put(SPR.bleedU[e.v], e.x, e.y, null, 0, sc);
       if (e.chillT > 0) put(SPR.chillU[e.v], e.x, e.y, null, 0, sc);
       if (e.shockT > 0) put(SPR.shockU[e.v], e.x, e.y, null, 0, sc);
     }
@@ -1677,6 +1697,7 @@
       const v = SET.boil ? (e.v + Math.floor(boilK + e.ph * 8)) % 3 : e.v;
       if (e.poison > 0) put(SPR.poisonO[v], e.x, y, null, 0, sc);
       if (e.burnT > 0) put(SPR.burnO[v], e.x, y, null, 0, sc);
+      if (e.bleed > 0) put(SPR.bleedO[v], e.x, y, null, 0, sc);
       if (e.freezeT > 0) put(SPR.freezeO[v], e.x, y, null, 0, sc);
       else if (e.chillT > 0) put(SPR.chillO[v], e.x, y, null, 0, sc);
       if (e.shockT > 0) put(SPR.shockO[v], e.x, y, null, 0, sc);
@@ -2074,7 +2095,7 @@
     get G() { return G; }, get ready() { return ready; }, get page() { return uiPage; }, SET, STATS, WEAPONS, setWeapon, start, pause, dodge, restart, get k() { return k; },
     // 固定步長跑 sec 秒的模擬，每 0.5 秒畫一張（畫圖的錯誤也要抓得到）
     sim(sec) { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { update(1 / 60); if (i % 30 === 29) render(); } render(); },
-    dbg: { playCard, hanami, hurt: playerHurt },
+    dbg: { playCard, hanami, hurt: playerHurt, addBleed, addPoison },
   };
   boot();
 })();
