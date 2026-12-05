@@ -333,10 +333,10 @@
     S.mount = times(2, (v) => sprite(80, 60, 40, 34, (g) => A.volcano(g, O, 15600 + v * 11)));
     S.smoke = sprite(50, 50, 25, 32, (g) => A.smoke(g, O, 15650));
     // 蜻蛉切：突刺（朝右、從原點起，長 220）
+    S.thrust = times(2, (v) => sprite(250, 40, 10, 20, (g) => A.thrust(g, 220, 15810 + v * 7)));
     // 風神：風爆（半徑 70）、龍捲四格
     S.wburst = times(3, (v) => sprite(170, 170, 85, 85, (g) => A.windBurst(g, O, 70, 15900 + v * 13)));
     S.tornado = times(4, (f) => sprite(110, 120, 55, 100, (g) => A.tornado(g, O, f, 15950)));
-    S.thrust = times(2, (v) => sprite(250, 40, 10, 20, (g) => A.thrust(g, 220, 15810 + v * 7)));
     // 鼓神：砸點的墨滴環（R55）、音波（半徑 220，畫的時候依半徑縮）、巴紋（沒疊／已疊）
     S.drumHit = times(3, (v) => splashSpr(55, 16000 + v * 31));
     S.sound = times(2, (v) => sprite(480, 480, 240, 240, (g) => A.soundRing(g, O, 220, 16100 + v * 9)));
@@ -583,7 +583,8 @@
     return n;
   }
 
-  // ============================== 1. 處刑斧（T3）：砸擊，落點留墨滴環；圈裡 25% 以下的被斬殺、斬殺了就免冷卻 ==============================
+  // ============================== 處刑・斷罪（T4）：砸擊，落點留墨滴環；圈裡 25% 以下的被斬殺、斬殺了就免冷卻；
+  // 每第 4 下是迴旋斬（半徑 215，外圈 ×2、內圈 ×0.5 吸血），迴旋斬有斬殺下一下也是迴旋斬 ==============================
   const AXE = { DIST: 135, R: 80, RAISE: 0.24, DROP: 0.07, HOLD: 0.16, REC: 0.22, CD: 0.7, DMG: 49, EVERY: 4, WHIRL_R: 215, SPIN: 0.22, HEAL: 0.05, HEAL_CAP: 0.15 };
   function axeRest(right) { return right ? -2.0 : -Math.PI + 2.0; }
   function axeUpdate(w, dt) {

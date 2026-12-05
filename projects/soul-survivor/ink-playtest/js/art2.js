@@ -36,14 +36,6 @@
     stroke(ctx, blade.slice(1).map(([x, y]) => [x + n.x * 1.3, y + n.y * 1.3]), { w: 1.1, a: 0.85, col: PAPERW, ti: 0.05, to: 0.6, dry: 0.2, seed: 6021, bristles: 1, body: 1 });
   };
 
-  // ---- 雷切：雙持的短刀 ----
-  ART.twinDagger = function (ctx, hand, a, seed) {
-    const P = (d, k) => [hand.x + Math.cos(a) * d - Math.sin(a) * (k || 0), hand.y + Math.sin(a) * d + Math.cos(a) * (k || 0)];
-    stroke(ctx, [P(-6), P(3)], { w: 3.8, a: 0.95, ti: 0.05, to: 0.05, dry: 0.2, seed, bristles: 3 });
-    stroke(ctx, [P(3, -4), P(3, 4)], { w: 2.4, a: 0.95, ti: 0.05, to: 0.05, dry: 0.2, seed: seed + 1, bristles: 2 });
-    stroke(ctx, [P(4), P(31)], { w: 3, a: 0.95, ti: 0.02, to: 0.75, dry: 0.15, seed: seed + 2, bristles: 2, body: 0.95 });
-    stroke(ctx, [P(6, -1), P(27, -1)], { w: 1, a: 0.8, col: PAPERW, ti: 0.05, to: 0.6, dry: 0.2, seed: seed + 3, bristles: 1, body: 1 });
-  };
   // 衝刺留下的殘影：淡墨的身影＋斗笠（衝刺也用）
   ART.ghost = function (ctx, x, y, al, seed) {
     wash(ctx, x, y + 4, 9, { col: INKC, a: al * 0.7, sx: 0.85, sy: 1.15, seed, rough: 0.2 });
