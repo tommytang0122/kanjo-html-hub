@@ -68,13 +68,14 @@
 
   // ---- 蜻蛉切：長墨桿，笹穂形的寬刃留白描邊，刃根一撮朱 ----
   ART.spear = function (ctx, hand, a) {
+    // 長兵：槍尖離手 192，突刺往前送 16 時正好到觸及 220（12＋16＋192），跟突刺的墨線對齊
     const P = along(hand, a);
-    stroke(ctx, [P(-34), P(96)], { w: 4, a: 0.95, ti: 0.04, to: 0.04, dry: 0.35, seed: 15801, bristles: 4, body: 0.85 });
-    const blade = [P(96, 0), P(104, -6), P(122, -5), P(138, 0), P(122, 5), P(104, 6)];
+    stroke(ctx, [P(-40), P(150)], { w: 4, a: 0.95, ti: 0.04, to: 0.04, dry: 0.35, seed: 15801, bristles: 4, body: 0.85 });
+    const blade = [P(150, 0), P(158, -6), P(176, -5), P(192, 0), P(176, 5), P(158, 6)];
     fill(ctx, blade, PAPERW, 0.95);
     stroke(ctx, blade.concat([blade[0]]), { w: 1.8, a: 0.95, ti: 0.02, to: 0.05, dry: 0.3, seed: 15802, bristles: 2 });
-    stroke(ctx, [P(100), P(134)], { w: 1, a: 0.7, ti: 0.1, to: 0.3, dry: 0.3, seed: 15803, bristles: 1, body: 1 });
-    stroke(ctx, [P(92, 0), P(84, 4), P(78, 9)], { w: 3.4, a: 0.9, col: RED, ti: 0.05, to: 0.7, dry: 0.4, seed: 15804, bristles: 4 });
+    stroke(ctx, [P(154), P(188)], { w: 1, a: 0.7, ti: 0.1, to: 0.3, dry: 0.3, seed: 15803, bristles: 1, body: 1 });
+    stroke(ctx, [P(146, 0), P(138, 4), P(132, 9)], { w: 3.4, a: 0.9, col: RED, ti: 0.05, to: 0.7, dry: 0.4, seed: 15804, bristles: 4 });
   };
   // ---- 突刺：一筆由粗到細的直線（朝右、從原點起），槍尖那段點白 ----
   // 靠手的那頭乾、往槍尖越來越濃；槍尖那段（最外三分之一）墨上壓一道紙白，兩側各一絲細的飛白
