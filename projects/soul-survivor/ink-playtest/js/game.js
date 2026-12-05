@@ -2537,6 +2537,45 @@
     if (hv > 0.01) put(SPR.hurtVig, 0, 0, Math.min(1, hv));
     drawHud();
   }
+  // 有滑鼠＝大概有鍵盤，才列 1–8 與 T（matchMedia 開場查一次就好）
+  const FINE = !!(window.matchMedia && window.matchMedia('(pointer: fine)').matches);
+  function drawPageList(x0, y0) {
+    const MAXW = 470, LH = 22, PADX = 10, PADY = 6;
+    const label = `【${PAGES[uiPage]}】`;
+    ctx.font = `400 18px ${K.BRUSH_FONT}`;
+    const lw = ctx.measureText(label).width;
+    // 先排版（量字寬、折行），再畫底與字
+    const items = [];
+    if (FINE) {
+      ctx.font = `400 15px ${K.BRUSH_FONT}`;
+      let slot = 0, x = lw + 8, row = 0;
+      const place = (text, a) => {
+        const w = ctx.measureText(text).width;
+        if (x + w > MAXW && x > lw + 8) { row++; x = lw + 8; }
+        items.push({ text, x, row, a });
+        x += w + 12;
+      };
+      const here = WEAPONS[G.weapon].page === uiPage;
+      WEAPONS.forEach((w, i) => { if (w.page === uiPage) place(`${++slot} ${w.short}`, here && i === G.weapon ? 0.92 : 0.45); });
+      place(`T → ${PAGES[1 - uiPage]}`, 0.6);
+    }
+    const rows = items.length ? items[items.length - 1].row + 1 : 1;
+    const right = items.length ? Math.max(...items.map((it) => it.x + ctx.measureText(it.text).width)) : lw;
+    ctx.fillStyle = 'rgba(240,231,208,0.78)';
+    ctx.beginPath();
+    ctx.roundRect(x0 - PADX, y0 - PADY, right + PADX * 2, rows * LH + PADY * 2 - 4, 8);
+    ctx.fill();
+    ctx.textBaseline = 'middle';
+    ctx.font = `400 18px ${K.BRUSH_FONT}`;
+    ctx.fillStyle = `rgba(${INKC},0.9)`;
+    ctx.fillText(label, x0, y0 + LH / 2 - 2);
+    ctx.font = `400 15px ${K.BRUSH_FONT}`;
+    for (const it of items) {
+      ctx.fillStyle = `rgba(${INKC},${it.a})`;
+      ctx.fillText(it.text, x0 + it.x, y0 + it.row * LH + LH / 2 - 2);
+    }
+    ctx.textBaseline = 'alphabetic';
+  }
   function drawHud() {
     put(SPR.hud, 0, 0);
     const H0 = U.HUD;
@@ -2587,16 +2626,8 @@
     ctx.fillStyle = `rgba(${INKC},${ready ? 0.85 : 0.3})`;
     ctx.fillText('衝刺', dx, 78);
     if (!ready) ctx.fillRect(dx, 82, 28 * (1 - G.dodgeCd / DODGE.CD), 2);
-    // 換頁：Tab 近戰／遠程，目前那一頁深
-    let px = dx + ctx.measureText('衝刺').width + 18;
-    ctx.fillStyle = `rgba(${INKC},0.45)`;
-    ctx.fillText('Tab', px, 78);
-    px += ctx.measureText('Tab').width + 6;
-    PAGES.forEach((name, i) => {
-      ctx.fillStyle = `rgba(${INKC},${i === uiPage ? 0.9 : 0.3})`;
-      ctx.fillText(name, px, 78);
-      px += ctx.measureText(name).width + 6;
-    });
+    // 這頁的 1–8：【類別】大字＋這頁的武器（手上那把深），最後「T → 另一頁」。觸控裝置只畫【類別】（換武器靠按鈕列）
+    drawPageList(18, 92);
     ctx.restore();
     if (touch) {
       const r = stage.getBoundingClientRect();
@@ -2686,8 +2717,10 @@
   window.addEventListener('keydown', (e) => {
     const kk = e.key.toLowerCase();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(kk)) e.preventDefault();
-    if (kk === 'tab') { e.preventDefault(); uiPage = 1 - uiPage; updateButtons(); if (ready && (!started || paused)) render(); return; }
-    if (kk >= '1' && kk <= '8') { const i = weaponAt(uiPage, +kk - 1); if (i >= 0) setWeapon(i); }
+    // T 換頁、1–8 換武器：看實體鍵位，注音輸入法開著（e.key 是 'Process'）也能用
+    if (e.code === 'KeyT') { if (!e.repeat) { uiPage = 1 - uiPage; updateButtons(); if (ready && (!started || paused)) render(); } return; }
+    const dg = /^(?:Digit|Numpad)([1-8])$/.exec(e.code || '');
+    if (dg) { const i = weaponAt(uiPage, +dg[1] - 1); if (i >= 0) setWeapon(i); }
     if (!started || paused) {
       if (ready && (kk === ' ' || kk === 'enter')) start();
       else if (ready && kk === 'r' && G.dead) restart();
@@ -2754,7 +2787,7 @@
     try {
       await Promise.race([
         Promise.allSettled([
-          document.fonts.load(`400 20px "Yuji Syuku"`, `0123456789:場上隻T34／衝刺Tab${PAGES.join('')}${WEAPONS.map((w) => w.name + w.tier).join('')}`),
+          document.fonts.load(`400 20px "Yuji Syuku"`, `0123456789:場上隻T34／衝刺【】→${PAGES.join('')}${WEAPONS.map((w) => w.name + w.tier + w.short).join('')}`),
           document.fonts.load('700 20px "Noto Serif TC"', '斬'),
         ]),
         sleep(6000),
