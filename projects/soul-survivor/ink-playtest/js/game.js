@@ -26,6 +26,7 @@
     { key: 'staff', id: 'sage_staff', name: '賢者法杖・火', short: '賢者', tier: 'T4', page: 1 },
     { key: 'meteor', id: 'meteor_skyfall', name: '流星・天墜', short: '流星', tier: 'T4', page: 1 },
     { key: 'mjolnir', id: 'thunder_god_mace', name: '妙爾尼爾', short: '雷錘', tier: 'T4', page: 1 },
+    { key: 'needle', id: 'venom_detonator', name: '梨花針・毒雨', short: '梨花針', tier: 'T4', page: 1 },
     { key: 'fujin', id: 'fujin_tornado', name: '風神・龍捲', short: '風神', tier: 'T4', page: 1 },
     { key: 'bow', id: 'swallow_flock', name: '歸燕・群翔', short: '歸燕', tier: 'T4', page: 1 },
     { key: 'lantern', id: 'ghost_lantern_parade', name: '鬼燈・百鬼夜行', short: '鬼燈', tier: 'T4', page: 1 },
@@ -339,13 +340,17 @@
     S.drumHit = times(3, (v) => splashSpr(55, 16000 + v * 31));
     S.sound = times(2, (v) => sprite(480, 480, 240, 240, (g) => A.soundRing(g, O, 220, 16100 + v * 9)));
     S.tomoe = [0, 1].map((on) => sprite(26, 30, 13, 12, (g) => A.tomoe(g, 0, 0, 6, !!on, 16200 + on)));
+    // 梨花針：針（朝右、針尖在原點）、毒爆（半徑 150）、毒雲（半徑 90）
+    S.needle = sprite(30, 10, 22, 5, (g) => A.needle(g, O, 0, 16400));
+    S.pboom = times(2, (v) => sprite(340, 340, 170, 170, (g) => A.poisonBoom(g, O, 150, 16410 + v * 9)));
+    S.cloud = times(2, (v) => sprite(220, 220, 110, 110, (g) => TR.area(g, O, 90, 'poison', 16450 + v * 9)));
     SPR = S;
     STATS.bake = performance.now() - t0;
   }
 
   // ============================== 狀態 ==============================
   // 各武器自己的場上物件：換武器、重來時清掉
-  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls', 'famOrbs', 'famZones', 'minis', 'mounts', 'hammers', 'pillars', 'winds', 'tornados', 'sound'];
+  const FIELD = ['orbs', 'stars', 'spiders', 'webs', 'grounds', 'crescents', 'arrows', 'wisps', 'seekers', 'cards', 'stags', 'zones', 'flies', 'waves', 'shocks', 'balls', 'famOrbs', 'famZones', 'minis', 'mounts', 'hammers', 'pillars', 'winds', 'tornados', 'sound', 'needles', 'clouds'];
   let G = null;
   function newGame() {
     const weapon = G ? G.weapon : clamp(+(QS.get('w') || 0) | 0, 0, WEAPONS.length - 1);
@@ -1707,6 +1712,78 @@
     G.sound = G.sound.filter((s) => !s.done);
   }
 
+  // ============================== 梨花針・毒雨（T4）：扇形丟 3 根毒針；命中疊 2 層，再往 180 內跳 5 隻各疊 2 層；
+  // 只有針與跳鏈會檢查引爆：到 10 層清空、炸半徑 150（×1.3、圈內其他的疊 3 層）、留 3 秒毒雲（每 0.5 秒疊 1 層） ==============================
+  const NEEDLE = { CD: 0.5, N: 3, SPREAD: 0.17, SPEED: 700, LIFE: 0.6, R: 6, TRIGGER: 450, DMG: 30, STACKS: 2, CAP: 10, JUMPS: 5, RANGE: 180, BOOM_R: 150, BOOM_MUL: 1.3, BOOM_STACKS: 3, CLOUD_R: 90, CLOUD_LIFE: 3, CLOUD_TICK: 0.5, CLOUD_MAX: 8, MAX: 30 };
+  function needleUpdate(w, dt) {
+    const p = G.p;
+    if (w.throwT > 0) w.throwT -= dt;
+    w.cd -= dt;
+    if (w.cd > 0) return;
+    const tg = nearestEnemy(p.x, p.y, NEEDLE.TRIGGER);
+    if (!tg) return;
+    w.cd = NEEDLE.CD; w.aim = angTo(p, tg); w.throwT = 0.15;
+    for (let i = 0; i < NEEDLE.N && G.needles.length < NEEDLE.MAX; i++) {
+      const a = w.aim + NEEDLE.SPREAD * (i - (NEEDLE.N - 1) / 2), s = pol(p, a, 16);
+      G.needles.push({ x: s.x, y: s.y, a, t: 0 });
+    }
+  }
+  function checkBoom(e) {
+    if (e.dead || e.poison < NEEDLE.CAP) return;
+    e.poison = 0; e.poisonT = 0;
+    let n = 0;
+    for (const f of G.enemies) {
+      if (f.dead || Math.hypot(f.x - e.x, f.y - e.y) > NEEDLE.BOOM_R + f.r * 0.5) continue;
+      if (f !== e) addPoison(f, NEEDLE.BOOM_STACKS);
+      hurt(f, NEEDLE.DMG * NEEDLE.BOOM_MUL, { quiet: n++ % 3 !== 0 });
+    }
+    G.fx.push({ kind: 'pboom', x: e.x, y: e.y, t: 0, life: 0.5, v: pick(2), rot: rnd() * TAU });
+    if (G.clouds.length >= NEEDLE.CLOUD_MAX) G.clouds.shift();
+    G.clouds.push({ x: e.x, y: e.y, t: 0, tick: NEEDLE.CLOUD_TICK, v: pick(2) });
+    G.shake = Math.max(G.shake, 3);
+    bump('pboom'); bump('cloud');
+  }
+  function needleHit(e) {
+    hit(e, NEEDLE.DMG);
+    addPoison(e, NEEDLE.STACKS);
+    const seen = new Set([e.id]);
+    let node = e;
+    for (let j = 0; j < NEEDLE.JUMPS; j++) {
+      let best = null, bd = NEEDLE.RANGE;
+      for (const o of G.enemies) {
+        if (o.dead || seen.has(o.id)) continue;
+        const d = Math.hypot(o.x - node.x, o.y - node.y);
+        if (d < bd) { bd = d; best = o; }
+      }
+      if (!best) break;
+      G.fx.push({ kind: 'chain', a: { x: node.x, y: node.y }, b: { x: best.x, y: best.y }, t: 0, life: 0.25, seed: pick(999) });
+      addPoison(best, NEEDLE.STACKS);
+      checkBoom(best);
+      seen.add(best.id);
+      node = best;
+      bump('chain');
+    }
+    checkBoom(e);
+  }
+  function updateNeedles(dt) {
+    for (const o of G.needles) {
+      o.t += dt;
+      o.x += Math.cos(o.a) * NEEDLE.SPEED * dt;
+      o.y += Math.sin(o.a) * NEEDLE.SPEED * dt;
+      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - o.x, e.y - o.y) < NEEDLE.R + e.r) { needleHit(e); o.done = true; break; }
+      if (o.t >= NEEDLE.LIFE) o.done = true;
+    }
+    G.needles = G.needles.filter((o) => !o.done);
+    for (const c of G.clouds) {
+      c.t += dt;
+      c.tick -= dt;
+      if (c.tick > 0) continue;
+      c.tick += NEEDLE.CLOUD_TICK;
+      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - c.x, e.y - c.y) < NEEDLE.CLOUD_R + e.r * 0.5) addPoison(e, 1);
+    }
+    G.clouds = G.clouds.filter((c) => c.t < NEEDLE.CLOUD_LIFE);
+  }
+
   // ============================== 主角受傷、倒下、衝刺 ==============================
   function contactDamage() {
     if (G.invuln > 0 || GOD) return;
@@ -1791,7 +1868,7 @@
     const l = Math.hypot(x, y);
     return l > 1 ? { x: x / l, y: y / l } : l < 0.12 ? { x: 0, y: 0 } : { x, y };
   }
-  const UPDATE = { axe: axeUpdate, staff: staffUpdate, knee: kneeUpdate, meteor: meteorUpdate, fubuki: fubukiUpdate, bow: bowUpdate, lantern: lanternUpdate, hana: hanaUpdate, volcano: volUpdate, mjolnir: mjUpdate, spear: spearUpdate, fujin: fujinUpdate, drum: drumUpdate };
+  const UPDATE = { axe: axeUpdate, staff: staffUpdate, knee: kneeUpdate, meteor: meteorUpdate, fubuki: fubukiUpdate, bow: bowUpdate, lantern: lanternUpdate, hana: hanaUpdate, volcano: volUpdate, mjolnir: mjUpdate, spear: spearUpdate, fujin: fujinUpdate, drum: drumUpdate, needle: needleUpdate };
   // 出手中臉朝出手的方向：膝丸只看揮的那一下，這些是 phase 不是 idle 就算
   const BUSY = new Set(['axe', 'fubuki', 'bow', 'volcano', 'spear', 'fujin', 'drum']);
   function busy() {
@@ -1907,6 +1984,7 @@
     updateShocks(dt);
     updateHammers(dt);
     updateSound(dt);
+    updateNeedles(dt);
     updateSouls(dt);
     for (const f of G.fx) f.t += dt;
     G.fx = G.fx.filter((f) => f.t < f.life);
@@ -2034,6 +2112,10 @@
       const push = w.phase === 'thrust' ? 16 * ease(w.t / SPEAR.THRUST) : w.phase === 'rec' ? 16 * (1 - ease(w.t / SPEAR.REC)) : 0;
       hand = pol(p, a, 12 + push);
       fn = () => A.spear(ctx, hand, a);
+    } else if (G.weapon === WI.needle) {
+      const a = w.throwT > 0 ? w.aim : right ? -0.3 : Math.PI + 0.3;
+      hand = pol(p, a, w.throwT > 0 ? 18 : 14);
+      fn = () => { for (const d of [-0.3, 0, 0.3]) A.needle(ctx, pol(hand, a + d, 10), a + d, 16420); };
     } else if (G.weapon === WI.drum) {
       // 兩手各一根，舉起往後、砸下到落點方向
       const lift = w.phase === 'raise' ? ease(w.t / DRUM.RAISE) : w.phase === 'drop' ? 1 - w.t / DRUM.DROP : 0;
@@ -2099,6 +2181,7 @@
       else if (f.kind === 'vring') put(SPR.vring[f.i], f.x, f.y, q < 0.3 ? 1 : 1 - (q - 0.3) / 0.7, f.rot, 0.8 + 0.2 * ease(f.t / 0.16));
       else if (f.kind === 'wburst') put(SPR.wburst[f.v], f.x, f.y, 1 - q * q, f.rot, 0.7 + 0.3 * ease(f.t / 0.12));
       else if (f.kind === 'thrust') put(SPR.thrust[0], f.x, f.y, q < 0.4 ? 1 : 1 - (q - 0.4) / 0.6, f.rot);
+      else if (f.kind === 'pboom') put(SPR.pboom[f.v], f.x, f.y, q < 0.3 ? 1 : 1 - (q - 0.3) / 0.7, f.rot, 0.6 + 0.4 * ease(f.t / 0.12));
     }
     if (G.weapon === WI.lantern && !G.dead) {
       put(SPR.lanAura, p.x, p.y, 0.2);
@@ -2112,6 +2195,8 @@
       put(SPR.mount[m.v], m.x + (m.puff > 0 ? Math.sin(m.t * 60) * 1.5 : 0), m.y, al);
       if (m.puff > 0) put(SPR.smoke, m.x, m.y - 18 - (0.35 - m.puff) * 50, (m.puff / 0.35) * al, 0, 1 + (0.35 - m.puff) * 1.5);
     }
+    // 梨花針的毒雲
+    for (const c of G.clouds) put(SPR.cloud[c.v], c.x, c.y, 0.85 * Math.min(1, c.t / 0.3) * (c.t > NEEDLE.CLOUD_LIFE - 0.6 ? (NEEDLE.CLOUD_LIFE - c.t) / 0.6 : 1), c.t * 0.3, 0.6 + 0.4 * ease(c.t / 0.4));
     // 鼓神的音波
     for (const s of G.sound) if (s.delay <= 0) { const q = Math.min(1, s.t / DRUM.W_TIME); put(SPR.sound[s.v], s.x, s.y, 0.9 * (1 - q * q), 0, (DRUM.W_FROM + (DRUM.W_TO - DRUM.W_FROM) * q) / DRUM.W_TO); }
     for (const f of G.fx) {
@@ -2249,6 +2334,12 @@
     for (const h of G.hammers) {
       put(SPR.net[Math.floor(G.t * 10) % 2], h.x, h.y, 0.45, G.t * 3);
       put(SPR.mjolnir, h.x, h.y, null, h.spin);
+    }
+    // 梨花針：飛行的針、跳鏈的細綠線
+    for (const o of G.needles) put(SPR.needle, o.x, o.y, null, o.a);
+    for (const f of G.fx) {
+      if (f.kind !== 'chain') continue;
+      K.stroke(ctx, [[f.a.x, f.a.y], [f.b.x, f.b.y]], { w: 1.6, a: 0.85 * (1 - f.t / f.life), col: GREEN, ti: 0.1, to: 0.1, dry: 0.3, seed: f.seed, bristles: 1, body: 1 });
     }
     for (const f of G.fx) {
       if (f.kind !== 'zap') continue;

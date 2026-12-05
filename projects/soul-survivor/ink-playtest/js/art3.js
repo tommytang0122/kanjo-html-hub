@@ -133,4 +133,24 @@
       stroke(ctx, arcPts(c.x, c.y, R - 12, R - 12, a0, a0 + 1.1, 20, 0.02, r), { w: 4, a: 0.9, col: YEL, ti: 0.2, to: 0.2, dry: 0.3, seed: seed + 5 + k, bristles: 3 });
     }
   };
+
+  // ---- 梨花針：一筆細墨帶綠尖（c＝針尖，朝 a） ----
+  ART.needle = function (ctx, c, a, seed) {
+    const P = along(c, a);
+    stroke(ctx, [P(-18), P(-3)], { w: 1.7, a: 0.95, ti: 0.3, to: 0.05, dry: 0.3, seed, bristles: 1, body: 1 });
+    stroke(ctx, [P(-4), P(2)], { w: 2.4, a: 0.95, col: GREEN, ti: 0.05, to: 0.6, dry: 0.2, seed: seed + 1, bristles: 1, body: 1 });
+  };
+  // ---- 毒爆：綠的潑墨＋一圈綠 ----
+  ART.poisonBoom = function (ctx, c, R, seed) {
+    // 中間一團柔邊的綠（K.wash 只有 18 個頂點，半徑 80 上下就看得出稜角）
+    const gr = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, R * 0.6);
+    gr.addColorStop(0, `rgba(${GREEN},0.45)`);
+    gr.addColorStop(0.6, `rgba(${GREEN},0.3)`);
+    gr.addColorStop(1, `rgba(${GREEN},0)`);
+    ctx.fillStyle = gr;
+    ctx.beginPath(); ctx.arc(c.x, c.y, R * 0.6, 0, TAU); ctx.fill();
+    K.splatter(ctx, c.x, c.y, Math.round(R / 4), R, 2.6, 0.8, seed + 1, GREEN);
+    K.splatter(ctx, c.x, c.y, 8, R * 0.7, 1.6, 0.6, seed + 2);
+    stroke(ctx, arcPts(c.x, c.y, R * 0.92, R * 0.92, -1, -1 + TAU * 0.8, 60, 0.03, U.rng(seed + 3)), { w: 6, a: 0.45, col: GREEN, ti: 0.1, to: 0.4, dry: 0.75, seed: seed + 4, bristles: 8 });
+  };
 })();
